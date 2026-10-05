@@ -74,6 +74,8 @@ body.staff-pro-alive #page-Workspaces .layout-main-section {
 
 /* —— Quick actions —— */
 .sp-dash-pills {
+	position: relative;
+	z-index: 6;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -83,10 +85,13 @@ body.staff-pro-alive #page-Workspaces .layout-main-section {
 	padding: 0;
 	width: 100%;
 	max-width: 100%;
-	overflow: hidden;
+	overflow: visible;
+	pointer-events: auto;
 }
 
 .sp-dash-pill {
+	position: relative;
+	z-index: 1;
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
@@ -102,6 +107,7 @@ body.staff-pro-alive #page-Workspaces .layout-main-section {
 	font-weight: 500;
 	line-height: 1;
 	cursor: pointer;
+	pointer-events: auto;
 	transition: opacity 0.15s ease;
 }
 

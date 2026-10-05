@@ -132,8 +132,8 @@ function empty_state_card({ title, text, button, size = "" }) {
 }
 
 const DASH_PILL_CSS = `
-.sp-dash-pills{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px 32px;margin:8px 0 16px;padding:0;width:100%;max-width:100%;overflow:hidden}
-.sp-dash-pill{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#111;font:inherit;font-size:13px;font-weight:500;line-height:1;cursor:pointer}
+.sp-dash-pills{position:relative;z-index:6;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px 32px;margin:8px 0 16px;padding:0;width:100%;max-width:100%;overflow:visible;pointer-events:auto}
+.sp-dash-pill{position:relative;z-index:1;display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#111;font:inherit;font-size:13px;font-weight:500;line-height:1;cursor:pointer;pointer-events:auto}
 .sp-dash-pill__icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:24px;height:24px;max-width:24px;max-height:24px;overflow:hidden;border-radius:50%;background:#0f1b2d;color:var(--sp-icon-accent,#90ba93)}
 .sp-dash-pill__icon svg{width:12px!important;height:12px!important;max-width:12px;max-height:12px;stroke:currentColor;fill:none}
 .sp-dash-pill__label{white-space:nowrap}
@@ -557,7 +557,7 @@ const DASHBOARDS = {
 		pills: [
 			{ label: __("Pay Structure"), icon: "briefcase", hue: "#90BA93", route: ["List", "Salary Structure"] },
 			{ label: __("Run Payroll"), icon: "wallet", hue: "#90BA93", route: ["List", "Payroll Entry"] },
-			{ label: __("Current Pay Stubs"), icon: "file", hue: "#90BA93", route: ["List", "Salary Slip"] },
+			{ label: __("Current Pay Stubs"), icon: "file", hue: "#90BA93", route: ["List", "Salary Slip"], route_options: { payment_status: "Not Paid" } },
 			{ label: __("Incentives"), icon: "spark", hue: "#11A5DD", route: ["List", "Employee Incentive"] },
 		],
 	},
@@ -569,7 +569,7 @@ const DASHBOARDS = {
 		create_doctype: "Salary Slip",
 		pills: [
 			{ label: __("Social Security"), icon: "file", hue: "#0f766e", route: ["query-report", "Social Security Deductions"] },
-			{ label: __("Current Pay Stubs"), icon: "wallet", hue: "#90BA93", route: ["List", "Salary Slip"] },
+			{ label: __("Current Pay Stubs"), icon: "wallet", hue: "#90BA93", route: ["List", "Salary Slip"], route_options: { payment_status: "Not Paid" } },
 			{ label: __("SS Contribution Table"), icon: "briefcase", hue: "#11A5DD", route: ["List", "Social Security Contribution Table"] },
 			{ label: __("Run Payroll"), icon: "spark", hue: "#16678C", route: ["List", "Payroll Entry"] },
 		],
@@ -581,7 +581,7 @@ const DASHBOARDS = {
 		create_label: __("New Job Opening"),
 		create_doctype: "Job Opening",
 		pills: [
-			{ label: __("Open Positions"), icon: "briefcase", hue: "#11A5DD", doctype: "Job Opening" },
+			{ label: __("Open Positions"), icon: "briefcase", hue: "#11A5DD", route: ["List", "Job Opening"] },
 			{ label: __("Candidates"), icon: "users", hue: "#11A5DD", route: ["List", "Job Applicant"] },
 			{ label: __("Offer Letters"), icon: "spark", hue: "#90BA93", route: ["List", "Job Offer"] },
 			{ label: __("Interviews"), icon: "calendar", hue: "#11A5DD", route: ["List", "Interview"] },
@@ -664,8 +664,15 @@ function escape_html(text) {
 	return $("<div>").text(text || "").html();
 }
 
-function go(route) {
+function go(route, route_options) {
 	if (!route) return;
+	if (route_options && typeof route_options === "object") {
+		frappe.route_options = Object.assign({}, frappe.route_options || {}, route_options);
+	}
+	if (typeof route === "string") {
+		frappe.set_route(route);
+		return;
+	}
 	frappe.set_route(...route);
 }
 
@@ -770,13 +777,18 @@ function open_inout_clock_entry($widget) {
 }
 
 function run_pill(pill) {
+	if (!pill) return;
 	if (pill.action === "import-employee") {
 		open_import_employee();
 		return;
 	}
 	if (pill.action === "scroll-hours") {
 		const node = document.querySelector(".sp-dash-hours");
-		if (node) node.scrollIntoView({ behavior: "smooth", block: "start" });
+		if (node) {
+			node.scrollIntoView({ behavior: "smooth", block: "start" });
+			return;
+		}
+		go(["dashboard-view", "Attendance"]);
 		return;
 	}
 	if (pill.action === "add-entry") {
@@ -791,7 +803,7 @@ function run_pill(pill) {
 		new_doc(pill.doctype);
 		return;
 	}
-	go(pill.route);
+	go(pill.route, pill.route_options);
 }
 
 function page_root() {
@@ -4524,36 +4536,83 @@ function inject_hours_board($root) {
 	});
 }
 
-function bind_pill_buttons($pills, pills) {
-	$pills.find(".sp-dash-pill").each(function (idx) {
-		const pill = pills[idx];
-		if (!pill) return;
-		const $btn = $(this);
-		$btn.attr("data-action", pill.action || "");
-		$btn.off("click.sp-pill").on("click.sp-pill", (event) => {
-			if ((pill.action || $btn.attr("data-action")) === "import-employee") {
-				event.preventDefault();
-				event.stopPropagation();
-				open_import_employee();
-				return;
-			}
-			run_pill(pill);
-		});
+function pills_signature(pills) {
+	return (pills || [])
+		.map((pill) =>
+			[
+				pill.label || "",
+				pill.action || "",
+				pill.doctype || "",
+				pill.url || "",
+				(pill.route || []).join("/"),
+				JSON.stringify(pill.route_options || {}),
+			].join("\t"),
+		)
+		.join("|");
+}
+
+function encode_pill(pill) {
+	return JSON.stringify({
+		action: pill.action || "",
+		doctype: pill.doctype || "",
+		url: pill.url || "",
+		route: pill.route || null,
+		route_options: pill.route_options || null,
+		label: pill.label || "",
 	});
+}
+
+function pill_from_button(btn) {
+	if (!btn) return null;
+	const raw = btn.getAttribute("data-pill");
+	if (raw) {
+		try {
+			return JSON.parse(raw);
+		} catch (e) {
+			/* look up by label */
+		}
+	}
+	const label = (btn.querySelector(".sp-dash-pill__label")?.textContent || btn.textContent || "")
+		.replace(/\s+/g, " ")
+		.trim();
+	const dashboard = btn.closest(".sp-dash-pills")?.getAttribute("data-dashboard") || "";
+	const cfg = DASHBOARDS[dashboard] || dashboard_config();
+	const match = (cfg.pills || []).find((pill) => String(pill.label || "").trim() === label);
+	if (match) return match;
+	const action = btn.getAttribute("data-action") || "";
+	return action ? { action } : null;
+}
+
+function bind_quick_action_clicks() {
+	if (document.documentElement._spDashPillsDelegated) return;
+	document.documentElement._spDashPillsDelegated = true;
+	document.addEventListener(
+		"click",
+		(event) => {
+			const btn = event.target?.closest?.(".sp-dash-pill");
+			if (!btn) return;
+			const pill = pill_from_button(btn);
+			if (!pill) return;
+			event.preventDefault();
+			event.stopPropagation();
+			event.stopImmediatePropagation();
+			run_pill(pill);
+		},
+		true,
+	);
 }
 
 function inject_quick_actions($root) {
 	$root.find(".sp-dash-hero").remove();
 	$root.removeClass("staff-pro-has-hero");
+	bind_quick_action_clicks();
 
 	const cfg = dashboard_config();
 	const name = dashboard_name();
+	const signature = pills_signature(cfg.pills);
 	const $existing = $root.find(".sp-dash-pills").first();
-	if ($existing.length && $existing.attr("data-dashboard") === name) {
-		if ($existing.find(".sp-dash-pill[data-action='import-employee']").length) {
-			bind_pill_buttons($existing, cfg.pills);
-			return;
-		}
+	if ($existing.length && $existing.attr("data-dashboard") === name && $existing.attr("data-pills") === signature) {
+		return;
 	}
 	$existing.remove();
 
@@ -4564,7 +4623,7 @@ function inject_quick_actions($root) {
 	if (!$host.length) $host = $root;
 
 	const $pills = $(
-		`<nav class="sp-dash-pills sp-dash-pills--v4" data-dashboard="${escape_html(name)}" aria-label="${escape_html(__("Quick actions"))}"></nav>`,
+		`<nav class="sp-dash-pills sp-dash-pills--v4" data-dashboard="${escape_html(name)}" data-pills="${escape_html(signature)}" aria-label="${escape_html(__("Quick actions"))}"></nav>`,
 	);
 	cfg.pills.forEach((pill) => {
 		const $btn = $(`
@@ -4573,9 +4632,9 @@ function inject_quick_actions($root) {
 				<span class="sp-dash-pill__label">${escape_html(pill.label)}</span>
 			</button>
 		`);
+		$btn.attr("data-pill", encode_pill(pill));
 		$pills.append($btn);
 	});
-	bind_pill_buttons($pills, cfg.pills);
 
 	$host.prepend($pills);
 }
@@ -5581,6 +5640,7 @@ function enhance() {
 
 function watch() {
 	bind_import_agents_intercept();
+	bind_quick_action_clicks();
 	patch_frappe_chart();
 	enhance();
 	const root = document.getElementById("body") || document.body;

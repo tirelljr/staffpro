@@ -98,7 +98,8 @@ def get_reports_to_employee_name(employee: str) -> str:
 
 
 def get_current_employee() -> str:
-	employee = get_current_employee_info().get("name")
+	info = get_current_employee_info()
+	employee = info.get("name") if info else None
 	if not employee:
 		frappe.throw(_("Employee not found"), frappe.PermissionError)
 	return employee
@@ -812,9 +813,12 @@ def get_hr_requests(
 def get_hr_request_summary(employee: str | None = None) -> dict:
 	from hrms.hr.doctype.hr_request.hr_request import is_hr_user
 
-	current_employee = get_current_employee()
+	info = get_current_employee_info() or {}
+	current_employee = info.get("name")
 	if not is_hr_user() or not employee:
 		employee = current_employee
+	if not employee:
+		return {"open": 0, "in_progress": 0, "resolved": 0}
 
 	base = {"employee": employee}
 	return {

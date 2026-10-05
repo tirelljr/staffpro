@@ -1,5 +1,4 @@
-import { createResource } from "frappe-ui"
-import { employeeResource } from "./employee"
+import { createEmployeeScopedResource } from "./employee"
 
 import dayjs from "@/utils/dayjs"
 import { formatClock } from "@/utils/formatters"
@@ -43,18 +42,16 @@ const transformShiftRequests = (data) =>
 		return request
 	})
 
-export const myAttendanceRequests = createResource({
-	url: "hrms.api.get_attendance_requests",
-	params: {
-		employee: employeeResource.data.name,
-		limit: 10,
+export const myAttendanceRequests = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_attendance_requests",
+		cache: "hrms:my_attendance_requests",
+		transform(data) {
+			return transformAttendanceRequests(data)
+		},
 	},
-	auto: true,
-	cache: "hrms:my_attendance_requests",
-	transform(data) {
-		return transformAttendanceRequests(data)
-	}
-})
+	{ limit: 10 }
+)
 const transformAttendanceRequests = (data) => {
 		return data.map((request) => {
 			request.doctype = "Attendance Request"
@@ -63,43 +60,38 @@ const transformAttendanceRequests = (data) => {
 			return request
 		})
 }
-export const myShiftRequests = createResource({
-	url: "hrms.api.get_shift_requests",
-	params: {
-		employee: employeeResource.data.name,
-		limit: 10,
+export const myShiftRequests = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_shift_requests",
+		cache: "hrms:my_shift_requests",
+		transform(data) {
+			return transformShiftRequests(data)
+		},
 	},
-	auto: true,
-	cache: "hrms:my_shift_requests",
-	transform(data) {
-		return transformShiftRequests(data)
-	},
-})
+	{ limit: 10 }
+)
 
-export const teamShiftRequests = createResource({
-	url: "hrms.api.get_shift_requests",
-	params: {
-		employee: employeeResource.data.name,
-		approver_id: employeeResource.data.user_id,
+export const teamShiftRequests = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_shift_requests",
+		cache: "hrms:team_shift_requests",
+		transform(data) {
+			return transformShiftRequests(data)
+		},
+	},
+	(employee) => ({
+		approver_id: employee.user_id,
 		for_approval: 1,
 		limit: 10,
+	})
+)
+export const teamAttendanceRequests = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_attendance_requests",
+		cache: "hrms:team_attendance_requests",
+		transform: (data) => {
+			return transformAttendanceRequests(data)
+		},
 	},
-	auto: true,
-	cache: "hrms:team_shift_requests",
-	transform(data) {
-		return transformShiftRequests(data)
-	},
-})
-export const teamAttendanceRequests = createResource({
-	url: "hrms.api.get_attendance_requests",
-	params: {
-		employee: employeeResource.data.name,
-		for_approval: 1,
-		limit: 10,
-	},
-	auto: true,
-	cache: "hrms:team_attendance_requests",
-	transform: (data) => {
-		return transformAttendanceRequests(data)
-	},
-})
+	{ for_approval: 1, limit: 10 }
+)

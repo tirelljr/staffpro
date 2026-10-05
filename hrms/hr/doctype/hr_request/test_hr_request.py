@@ -82,6 +82,16 @@ class TestHRRequest(HRMSTestSuite):
 		letters = get_hr_requests(request_type="Job Letter")
 		self.assertTrue(all(row.request_type == "Job Letter" for row in letters))
 
+	def test_summary_without_employee_is_empty(self):
+		from hrms.api import get_current_employee
+
+		with patch("hrms.api.get_current_employee_info", return_value=None):
+			self.assertEqual(
+				get_hr_request_summary(),
+				{"open": 0, "in_progress": 0, "resolved": 0},
+			)
+			self.assertRaises(frappe.PermissionError, get_current_employee)
+
 	def test_letter_uses_honorific_salary_and_no_re_subject(self):
 		from hrms.hr.job_letter import (
 			employment_subject,

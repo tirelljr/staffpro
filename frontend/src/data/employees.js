@@ -25,7 +25,7 @@ export const employees = createResource({
 })
 
 export function getEmployeeInfo(employeeID) {
-	if (!employeeID) employeeID = employeeResource.data.name
+	if (!employeeID) employeeID = employeeResource.data?.name
 
 	return employeesByID[employeeID]
 }

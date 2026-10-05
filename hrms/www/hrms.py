@@ -1,5 +1,6 @@
 import frappe
 from frappe.boot import load_translations
+from markupsafe import Markup
 
 no_cache = 1
 
@@ -9,9 +10,17 @@ def get_context(context):
 	frappe.db.commit()  # nosempgrep
 	context = frappe._dict()
 	context.csrf_token = csrf_token
-	context.boot = get_boot()
+	# The page script assigns this value directly. It has to be JSON
+	# (false/null), not a Python dict (False/None).
+	context.boot = page_boot_json()
 	context.site_name = frappe.local.site
 	return context
+
+
+def page_boot_json():
+	payload = frappe.as_json(get_boot())
+	payload = payload.replace("<", "\\u003c")
+	return Markup(payload)
 
 
 @frappe.whitelist(methods=["POST"], allow_guest=True)

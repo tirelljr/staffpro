@@ -1,6 +1,6 @@
-import { computed } from "vue"
+import { computed, watch } from "vue"
 import { createResource } from "frappe-ui"
-import { employeeResource } from "./employee"
+import { createEmployeeScopedResource, employeeResource } from "./employee"
 
 export const JOB_LETTER_READY_STATUSES = ["Resolved", "Approved"]
 
@@ -17,40 +17,53 @@ const transformRequestData = (data) => {
 
 export const hrRequestSummary = createResource({
 	url: "hrms.api.get_hr_request_summary",
-	auto: true,
+	auto: false,
 	cache: "hrms:hr_request_summary",
 })
 
-export const myHRRequests = createResource({
-	url: "hrms.api.get_hr_requests",
-	params: {
-		employee: employeeResource.data.name,
-		limit: 10,
-	},
-	auto: true,
-	cache: "hrms:my_hr_requests",
-	transform(data) {
-		return transformRequestData(data)
-	},
-	onSuccess() {
-		hrRequestSummary.reload()
-		myJobLetters.reload()
-	},
-})
+function loadHrRequestSummary() {
+	if (!employeeResource.data?.name) return
+	hrRequestSummary.reload()
+}
 
-export const myJobLetters = createResource({
-	url: "hrms.api.get_hr_requests",
-	params: {
-		employee: employeeResource.data.name,
-		request_type: "Job Letter",
-		limit: 10,
+if (employeeResource.data?.name) {
+	loadHrRequestSummary()
+} else {
+	const stopSummaryWatch = watch(
+		() => employeeResource.data?.name,
+		(name) => {
+			if (!name) return
+			loadHrRequestSummary()
+			stopSummaryWatch()
+		}
+	)
+}
+
+export const myHRRequests = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_hr_requests",
+		cache: "hrms:my_hr_requests",
+		transform(data) {
+			return transformRequestData(data)
+		},
+		onSuccess() {
+			hrRequestSummary.reload()
+			myJobLetters.reload()
+		},
 	},
-	auto: true,
-	cache: "hrms:my_job_letters",
-	transform(data) {
-		return transformRequestData(data)
+	{ limit: 10 }
+)
+
+export const myJobLetters = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_hr_requests",
+		cache: "hrms:my_job_letters",
+		transform(data) {
+			return transformRequestData(data)
+		},
 	},
-})
+	{ request_type: "Job Letter", limit: 10 }
+)
 
 export const hrRequestTypes = createResource({
 	url: "hrms.api.get_hr_request_types",

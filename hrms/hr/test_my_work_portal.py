@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Staff Pro BPO and Contributors
 # License: GNU General Public License v3. See license.txt
 
+import json
+
 import frappe
 
 from hrms.hr.my_work_portal import consume_handoff, create_handoff
@@ -75,6 +77,28 @@ class TestMyWorkPortal(HRMSTestSuite):
 			guest_boot = get_boot()
 			self.assertFalse(guest_boot.session_user)
 			self.assertFalse(guest_boot.staff_pro_my_work)
+		finally:
+			frappe.set_user(original)
+
+	def test_agents_page_boot_is_javascript_json(self):
+		from hrms.www.hrms import get_context
+
+		user = self._assistant_with_employee()
+		original = frappe.session.user
+		try:
+			frappe.set_user(user)
+			raw = str(get_context(frappe._dict()).boot)
+			boot = json.loads(raw)
+			self.assertIs(boot["staff_pro_my_work"], True)
+			self.assertRegex(raw, r'"staff_pro_my_work":\s*true')
+
+			frappe.set_user("Guest")
+			guest_raw = str(get_context(frappe._dict()).boot)
+			guest_boot = json.loads(guest_raw)
+			self.assertIsNone(guest_boot["session_user"])
+			self.assertIs(guest_boot["staff_pro_my_work"], False)
+			self.assertRegex(guest_raw, r'"staff_pro_my_work":\s*false')
+			self.assertRegex(guest_raw, r'"session_user":\s*null')
 		finally:
 			frappe.set_user(original)
 

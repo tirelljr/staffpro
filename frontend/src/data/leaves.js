@@ -1,5 +1,5 @@
 import { createResource } from "frappe-ui"
-import { employeeResource } from "./employee"
+import { createEmployeeScopedResource } from "./employee"
 
 import dayjs from "@/utils/dayjs"
 
@@ -20,36 +20,34 @@ export const getLeaveDates = (leave) => {
 		).format("D MMM")}`
 }
 
-export const myLeaves = createResource({
-	url: "hrms.api.get_leave_applications",
-	params: {
-		employee: employeeResource.data.name,
-		limit: 10,
+export const myLeaves = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_leave_applications",
+		cache: "hrms:my_leaves",
+		transform(data) {
+			return transformLeaveData(data)
+		},
+		onSuccess() {
+			leaveBalance.reload()
+		},
 	},
-	auto: true,
-	cache: "hrms:my_leaves",
-	transform(data) {
-		return transformLeaveData(data)
-	},
-	onSuccess() {
-		leaveBalance.reload()
-	},
-})
+	{ limit: 10 }
+)
 
-export const teamLeaves = createResource({
-	url: "hrms.api.get_leave_applications",
-	params: {
-		employee: employeeResource.data.name,
-		approver_id: employeeResource.data.user_id,
+export const teamLeaves = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_leave_applications",
+		cache: "hrms:team_leaves",
+		transform(data) {
+			return transformLeaveData(data)
+		},
+	},
+	(employee) => ({
+		approver_id: employee.user_id,
 		for_approval: 1,
 		limit: 10,
-	},
-	auto: true,
-	cache: "hrms:team_leaves",
-	transform(data) {
-		return transformLeaveData(data)
-	},
-})
+	})
+)
 
 export const leaveBalance = createResource({
 	url: "hrms.api.get_leave_balance_map",

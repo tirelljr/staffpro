@@ -1,5 +1,5 @@
 import { createResource } from "frappe-ui"
-import { employeeResource } from "./employee"
+import { createEmployeeScopedResource } from "./employee"
 import { reactive } from "vue"
 
 export const expenseClaimSummary = createResource({
@@ -15,36 +15,34 @@ const transformClaimData = (data) => {
 	})
 }
 
-export const myClaims = createResource({
-	url: "hrms.api.get_expense_claims",
-	params: {
-		employee: employeeResource.data.name,
-		limit: 10,
+export const myClaims = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_expense_claims",
+		cache: "hrms:my_claims",
+		transform(data) {
+			return transformClaimData(data)
+		},
+		onSuccess() {
+			expenseClaimSummary.reload()
+		},
 	},
-	auto: true,
-	cache: "hrms:my_claims",
-	transform(data) {
-		return transformClaimData(data)
-	},
-	onSuccess() {
-		expenseClaimSummary.reload()
-	},
-})
+	{ limit: 10 }
+)
 
-export const teamClaims = createResource({
-	url: "hrms.api.get_expense_claims",
-	params: {
-		employee: employeeResource.data.name,
-		approver_id: employeeResource.data.user_id,
+export const teamClaims = createEmployeeScopedResource(
+	{
+		url: "hrms.api.get_expense_claims",
+		cache: "hrms:team_claims",
+		transform(data) {
+			return transformClaimData(data)
+		},
+	},
+	(employee) => ({
+		approver_id: employee.user_id,
 		for_approval: 1,
 		limit: 10,
-	},
-	auto: true,
-	cache: "hrms:team_claims",
-	transform(data) {
-		return transformClaimData(data)
-	},
-})
+	})
+)
 
 export let claimTypesByID = reactive({})
 
