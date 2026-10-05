@@ -10,7 +10,7 @@ ARG FRAPPE_PATH=https://github.com/frappe/frappe
 
 USER frappe
 
-COPY --chown=frappe:frappe deploy/apps.json /opt/frappe/apps.json
+COPY --chown=frappe:0 deploy/apps.json /opt/frappe/apps.json
 
 RUN bench init \
 	--apps_path=/opt/frappe/apps.json \
@@ -25,7 +25,7 @@ RUN bench init \
 	echo "{}" > sites/common_site_config.json && \
 	find apps -mindepth 1 -path "*/.git" | xargs rm -fr
 
-COPY --chown=frappe:frappe . /home/frappe/frappe-bench/apps/hrms
+COPY --chown=frappe:0 . /home/frappe/frappe-bench/apps/hrms
 
 WORKDIR /home/frappe/frappe-bench
 
@@ -38,23 +38,22 @@ RUN ./env/bin/pip install -e apps/hrms --quiet && \
 FROM ${FRAPPE_IMAGE_PREFIX}/base:${FRAPPE_BRANCH} AS backend
 
 USER root
-RUN apt-get update && \
-	apt-get install -y --no-install-recommends nginx && \
-	rm -rf /var/lib/apt/lists/* && \
-	mkdir -p /opt/staffpro /tmp/nginx_client_body /tmp/nginx_proxy && \
-	chown -R frappe:frappe /opt/staffpro /tmp/nginx_client_body /tmp/nginx_proxy
+# frappe/base:develop already ships nginx. The frappe user is now in group 0
+# (no "frappe" group), so chown frappe:frappe fails.
+RUN mkdir -p /opt/staffpro /tmp/nginx_client_body /tmp/nginx_proxy && \
+	chown -R frappe:0 /opt/staffpro /tmp/nginx_client_body /tmp/nginx_proxy
 
 USER frappe
 
-COPY --from=builder --chown=frappe:frappe /home/frappe/frappe-bench /home/frappe/frappe-bench
+COPY --from=builder --chown=frappe:0 /home/frappe/frappe-bench /home/frappe/frappe-bench
 
 WORKDIR /home/frappe/frappe-bench
 
 RUN cp -r /home/frappe/frappe-bench/sites/assets /home/frappe/frappe-bench/assets && \
 	rm -rf /home/frappe/frappe-bench/sites/assets
 
-COPY --chown=frappe:frappe deploy/nginx.conf.template /opt/staffpro/nginx.conf.template
-COPY --chown=frappe:frappe deploy/entrypoint.sh /opt/staffpro/entrypoint.sh
+COPY --chown=frappe:0 deploy/nginx.conf.template /opt/staffpro/nginx.conf.template
+COPY --chown=frappe:0 deploy/entrypoint.sh /opt/staffpro/entrypoint.sh
 
 USER root
 RUN chmod 755 /opt/staffpro/entrypoint.sh
