@@ -22,23 +22,17 @@ function set_client_list_chrome(list_view) {
 	const title = __("Clients");
 	list_view.page_title = title;
 	list_view.page.set_title(title);
-
-	const can_add =
-		!frappe.boot?.read_only &&
-		(frappe.model.can_create("Customer") || list_view.can_create);
-	const make_new = list_view.make_new_doc?.bind(list_view);
-
+	list_view.hide_sort_selector = true;
 	list_view.set_primary_action = () => {
-		if (can_add && make_new) {
-			list_view.page.set_primary_action(__("Add Client"), () => make_new());
-		} else {
-			list_view.page.clear_primary_action();
-		}
+		list_view.page.clear_primary_action();
 	};
 	list_view.set_primary_action();
+	hrms.mount_client_list_actions?.(list_view);
+	hrms.ensure_client_delete_action?.(list_view);
 }
 
 frappe.listview_settings["Customer"] = Object.assign({}, existing_customer_listview, {
+	hide_sort_selector: true,
 	onload(list_view) {
 		existing_onload?.(list_view);
 		set_client_list_chrome(list_view);

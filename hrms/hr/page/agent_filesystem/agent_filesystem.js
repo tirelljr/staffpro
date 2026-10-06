@@ -17,6 +17,10 @@ frappe.pages["agent-filesystem"].on_page_show = function () {
 	hrms.agent_filesystem.refresh();
 };
 
+frappe.pages["agent-filesystem"].on_page_hide = function () {
+	hrms.agent_filesystem.unmount_sidebar();
+};
+
 hrms.agent_filesystem = {
 	page: null,
 	$body: null,
@@ -41,12 +45,15 @@ hrms.agent_filesystem = {
 		const $existing = page.main.find(".sp-afs-page");
 		if ($existing.length) {
 			this.$body = $existing;
+			this.watch_sidebar();
+			this.watch_route();
 			this.refresh();
 			return;
 		}
 		this.$body = $('<div class="sp-afs-page"></div>').appendTo(page.main);
 		this.bind();
 		this.watch_sidebar();
+		this.watch_route();
 		this.refresh();
 	},
 
@@ -208,12 +215,41 @@ hrms.agent_filesystem = {
 		const root = document.querySelector(".body-sidebar");
 		if (!root) return;
 		this._sidebarObserver = new MutationObserver(() => {
-			if (this._mounting || !this.categories.length) return;
-			const route = frappe.get_route?.() || [];
-			if (route[0] !== "agent-filesystem") return;
+			if (this._mounting) return;
+			if (!this.should_show_sidebar_nav()) {
+				this.unmount_sidebar();
+				return;
+			}
+			if (!this.categories.length) return;
 			if (!document.querySelector(".sidebar-items .sp-afs-nav")) this.mount_sidebar();
 		});
 		this._sidebarObserver.observe(root, { childList: true, subtree: true });
+	},
+
+	watch_route() {
+		if (this._routeBound) return;
+		this._routeBound = true;
+		$(document).on("page-change.sp-afs-nav", () => {
+			if (!this.should_show_sidebar_nav()) this.unmount_sidebar();
+		});
+	},
+
+	sidebar_module_name() {
+		const sidebar = frappe.app?.sidebar;
+		return String(sidebar?.current_module || sidebar?.sidebar_title || "").toLowerCase();
+	},
+
+	should_show_sidebar_nav() {
+		const route = frappe.get_route?.() || [];
+		if (route[0] !== "agent-filesystem") return false;
+		const sidebar = frappe.app?.sidebar;
+		const current = this.sidebar_module_name();
+		const pinned = String(sidebar?._staff_pro_pinned_sidebar || "").toLowerCase();
+		const last = String(sidebar?._staff_pro_last_module || "").toLowerCase();
+		const marked = String(document.querySelector(".body-sidebar")?.getAttribute("data-sp-sidebar") || "");
+		const names = [current, pinned, last, marked].filter(Boolean);
+		if (names.some((name) => name !== "filesystem")) return false;
+		return true;
 	},
 
 	refresh() {
@@ -788,13 +824,32 @@ hrms.agent_filesystem = {
 		return `<div class="sp-afs-pager"><span>${this.escape(__("Page {0} of {1}", [this.page_index + 1, pages]))}</span><div>${buttons.join("")}</div></div>`;
 	},
 
+	unmount_sidebar() {
+		const $items = $(".body-sidebar .sidebar-items").first();
+		if (!$items.length) return;
+		if (!$items.find(".sp-afs-nav").length && !$items.attr("data-sp-afs-nav")) return;
+		this._mounting = true;
+		$items.find(".sp-afs-nav").remove();
+		$items.removeAttr("data-sp-afs-nav");
+		this._mounting = false;
+	},
+
 	mount_sidebar() {
-		const route = frappe.get_route?.() || [];
-		if (route[0] !== "agent-filesystem") return;
+		if (!this.should_show_sidebar_nav()) {
+			this.unmount_sidebar();
+			return;
+		}
 		const sidebar = frappe.app?.sidebar;
-		if (sidebar && (sidebar.current_module || "") !== "Filesystem" && typeof sidebar.select_module === "function") {
+		const current = this.sidebar_module_name();
+		// Only switch to Filesystem when no other module is already selected.
+		// Otherwise a late load/observer tick re-appends categories onto Floor.
+		if (sidebar && !current && typeof sidebar.select_module === "function") {
 			sidebar.select_module("Filesystem");
 			setTimeout(() => this.mount_sidebar(), 60);
+			return;
+		}
+		if (current && current !== "filesystem") {
+			this.unmount_sidebar();
 			return;
 		}
 		const $items = $(".body-sidebar .sidebar-items").first();

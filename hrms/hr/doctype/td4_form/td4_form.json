@@ -185,7 +185,8 @@
    "fieldname": "number_of_weeks",
    "fieldtype": "Int",
    "label": "(B) Number of Weeks",
-   "non_negative": 1
+   "non_negative": 1,
+   "read_only": 1
   },
   {
    "fieldname": "total_income",

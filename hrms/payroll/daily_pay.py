@@ -21,6 +21,7 @@ HOURS_PER_PERIOD = {
 }
 
 STANDARD_DAY_HOURS = 8.0
+STANDARD_LUNCH_HOURS = 1.0
 
 PAYROLL_FIELDS = ("hour_rate", "daily_pay", "ss_deduction", "tax_deduction", "net_daily_pay", "hours_paid")
 
@@ -665,8 +666,63 @@ def shift_window_from_logs(logs, day, shift_name: str | None = None) -> tuple[da
 	return shift_window_on_day(day, start_time, end_time)
 
 
+def scheduled_work_window(
+	employee: str | None,
+	day,
+	logs=None,
+	shift_name: str | None = None,
+) -> tuple[datetime | None, datetime | None]:
+	"""Shift Type window, or a floor worker's 8–5 style schedule when they have no shift."""
+	employee = employee or next(
+		(_log_value(log, "employee") for log in (logs or []) if _log_value(log, "employee")),
+		None,
+	)
+	if employee:
+		try:
+			from hrms.hr.floor_workers import effective_times, is_floor_worker
+
+			if is_floor_worker(employee):
+				times = frappe.get_cached_value(
+					"Employee",
+					employee,
+					["floor_worker_start_time", "floor_worker_end_time"],
+					as_dict=True,
+				)
+				start_time, end_time = effective_times(times or {})
+				start, end = shift_window_on_day(day, start_time, end_time)
+				if start and end:
+					return start, end
+		except Exception:
+			frappe.log_error(title="Floor worker schedule window failed")
+
+	start, end = shift_window_from_logs(logs, day, shift_name)
+	if start and end:
+		return start, end
+	if employee and not shift_name:
+		shift_name = frappe.db.get_value("Employee", employee, "default_shift")
+		if shift_name and frappe.db.exists("Shift Type", shift_name):
+			start_time, end_time = frappe.db.get_value("Shift Type", shift_name, ["start_time", "end_time"])
+			return shift_window_on_day(day, start_time, end_time)
+	return None, None
+
+
+def unpaid_lunch_hours(raw_hours, shift_start=None, shift_end=None) -> float:
+	"""Unpaid lunch for a single IN/OUT that never punched the break.
+
+	A 8:00–17:00 schedule is 9 hours on the clock and 8 paid hours. If the shift
+	window is missing or already 8 hours, a 9-hour single pair still drops 1 hour.
+	"""
+	hours = flt(raw_hours, 2)
+	lunch = 0.0
+	if shift_start and shift_end:
+		lunch = flt(max(_hours_between(shift_start, shift_end) - STANDARD_DAY_HOURS, 0.0), 2)
+	if lunch <= 0 and hours > STANDARD_DAY_HOURS:
+		lunch = flt(min(hours - STANDARD_DAY_HOURS, STANDARD_LUNCH_HOURS), 2)
+	return lunch
+
+
 def credited_hours_for_pairs(pairs, raw_hours, shift_start, shift_end) -> float:
-	"""Single IN/OUT on a shift longer than 8 hours drops the extra window as unpaid lunch.
+	"""Single IN/OUT on a day longer than 8 hours drops unpaid lunch.
 
 	A 6:45–3:45 shift is 9 hours on the clock and 8 paid hours. Arriving at 7:00 and
 	leaving at 4:00 still covers that 8 hours. A punched lunch is already excluded
@@ -675,17 +731,23 @@ def credited_hours_for_pairs(pairs, raw_hours, shift_start, shift_end) -> float:
 	all_pairs = list(pairs or [])
 	completed = [pair for pair in all_pairs if not pair.get("open")]
 	hours = flt(raw_hours, 2)
-	if len(all_pairs) != 1 or len(completed) != 1 or not shift_start or not shift_end:
+	if len(all_pairs) != 1 or len(completed) != 1:
 		return hours
-	lunch = flt(max(_hours_between(shift_start, shift_end) - STANDARD_DAY_HOURS, 0.0), 2)
+	lunch = unpaid_lunch_hours(hours, shift_start, shift_end)
 	if lunch <= 0:
 		return hours
 	return flt(max(hours - lunch, 0.0), 2)
 
 
-def apply_single_pair_lunch(result: dict, logs, day, shift_name: str | None = None) -> float:
+def apply_single_pair_lunch(
+	result: dict,
+	logs,
+	day,
+	shift_name: str | None = None,
+	employee: str | None = None,
+) -> float:
 	"""Write credited hours back onto a one-pair day. Multi-pair days stay unchanged."""
-	start, end = shift_window_from_logs(logs, day, shift_name)
+	start, end = scheduled_work_window(employee, day, logs, shift_name)
 	credited = credited_hours_for_pairs(result.get("pairs"), result.get("working_hours"), start, end)
 	completed = [pair for pair in result.get("pairs") or [] if not pair.get("open")]
 	if len(completed) == 1:
@@ -725,6 +787,14 @@ def ensure_working_hours_from_times(doc) -> float:
 		return hours
 	hours = _hours_between(getattr(doc, "in_time", None), getattr(doc, "out_time", None))
 	if hours:
+		start = end = None
+		if getattr(doc, "shift", None) and getattr(doc, "attendance_date", None):
+			start, end = scheduled_work_window(
+				getattr(doc, "employee", None),
+				doc.attendance_date,
+				shift_name=doc.shift,
+			)
+		hours = credited_hours_for_pairs([{"hours": hours, "open": False}], hours, start, end)
 		doc.working_hours = hours
 	return hours
 
@@ -958,8 +1028,8 @@ def resync_attendance_from_day_logs(employee: str, day, attendance_name: str | N
 	shift = next((_log_shift(log) for log in logs if _log_shift(log)), None)
 	if existing and not shift:
 		shift = frappe.db.get_value("Attendance", existing, "shift")
-	apply_single_pair_lunch(result, logs, day, shift)
-	window_start, _window_end = shift_window_from_logs(logs, day, shift)
+	apply_single_pair_lunch(result, logs, day, shift, employee=employee)
+	window_start, _window_end = scheduled_work_window(employee, day, logs, shift)
 	late_entry = punch_is_late(result.get("in_time"), window_start, shift)
 
 	frappe.flags.in_daily_pay_sync = True

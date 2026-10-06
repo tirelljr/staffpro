@@ -269,6 +269,36 @@ hrms.time.setup_range_filters = function (listview, options) {
 			);
 		},
 	});
+
+	hrms.time.ignore_page_filter_fields(listview);
+};
+
+hrms.time.ignore_page_filter_fields = function (listview) {
+	if (!listview || listview.__sp_ignore_page_filters) {
+		return;
+	}
+	listview.__sp_ignore_page_filters = true;
+	const drop_page_fields = (filters) =>
+		(filters || []).filter((filter) => {
+			const fieldname = Array.isArray(filter) ? filter[1] : filter?.fieldname || filter;
+			return !String(fieldname || "").startsWith("sp_");
+		});
+	if (typeof listview.get_filters_for_args === "function") {
+		const original = listview.get_filters_for_args.bind(listview);
+		listview.get_filters_for_args = function () {
+			return drop_page_fields(original());
+		};
+	}
+	if (typeof listview.get_args === "function") {
+		const original_args = listview.get_args.bind(listview);
+		listview.get_args = function () {
+			const args = original_args();
+			if (args?.filters) {
+				args.filters = drop_page_fields(args.filters);
+			}
+			return args;
+		};
+	}
 };
 
 hrms.time.render_totals = function (listview, text) {
@@ -597,6 +627,43 @@ hrms.time.ampm_options_html = function (period) {
 	return `<option value="AM"${pm ? "" : " selected"}>AM</option><option value="PM"${pm ? " selected" : ""}>PM</option>`;
 };
 
+hrms.time.entry_time_field_html = function (opts) {
+	const label = opts.label || "";
+	const input_class = opts.input_class || "sp-entry__start";
+	const parts = opts.parts || { display: "", period: "AM", hhmm: "" };
+	const period_label = opts.period_label || __("{0} AM or PM", [label]);
+	return `
+		<div class="sp-entry__time-field">
+			<label class="sp-entry__label">${hrms.time.escape_html(label)}</label>
+			<div class="sp-entry__time-wrap">
+				<input type="text" class="${hrms.time.escape_html(input_class)}" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8" placeholder="h:mm" aria-label="${hrms.time.escape_html(label)}" value="${hrms.time.escape_html(parts.display)}" data-hhmm="${hrms.time.escape_html(parts.hhmm || "")}" />
+				<select class="sp-entry__ampm" aria-label="${hrms.time.escape_html(period_label)}">${hrms.time.ampm_options_html(parts.period)}</select>
+			</div>
+		</div>
+	`;
+};
+
+hrms.time.bind_entry_time_fields = function ($root) {
+	$root.on("focus", ".sp-entry__start, .sp-entry__end", function () {
+		this.select();
+	});
+	$root.on("input", ".sp-entry__start, .sp-entry__end", function () {
+		$(this).removeClass("is-invalid");
+	});
+	$root.on("blur", ".sp-entry__start, .sp-entry__end", function () {
+		hrms.time.commit_entry_time($(this));
+		hrms.time.sync_entry_end_after_start($root);
+	});
+	$root.on("change", ".sp-entry__ampm", function () {
+		const $input = $(this).closest(".sp-entry__time-wrap").find(".sp-entry__start, .sp-entry__end");
+		if ($input.prop("disabled")) {
+			return;
+		}
+		hrms.time.commit_entry_time($input);
+		hrms.time.sync_entry_end_after_start($root);
+	});
+};
+
 hrms.time.read_entry_time = function ($input) {
 	const parsed = hrms.time.parse_entry_time($input.val(), hrms.time.entry_ampm($input).val());
 	return parsed && parsed.hhmm ? parsed.hhmm : "";
@@ -694,6 +761,29 @@ hrms.time.normalize_route_args = function (args) {
 	return parts.map((part) => String(part || ""));
 };
 
+hrms.time.is_checkin_route_token = function (value) {
+	return String(value || "")
+		.toLowerCase()
+		.replace(/_/g, "-") === "employee-checkin";
+};
+
+hrms.time.is_blocked_checkin_route = function (parts) {
+	if (!parts?.length) {
+		return false;
+	}
+	return parts.some((part) => hrms.time.is_checkin_route_token(part));
+};
+
+hrms.time.is_new_checkin_route = function (parts) {
+	if (!hrms.time.is_blocked_checkin_route(parts)) {
+		return false;
+	}
+	return parts.some((part) => {
+		const token = String(part || "").toLowerCase();
+		return token === "new" || token.startsWith("new-employee-checkin") || token.startsWith("new-employee_checkin");
+	});
+};
+
 hrms.time.is_blocked_attendance_list_route = function (parts) {
 	if (!parts?.length) {
 		return false;
@@ -718,18 +808,39 @@ hrms.time.is_blocked_attendance_list_route = function (parts) {
 	return false;
 };
 
+hrms.time.is_blocked_time_desk_route = function (parts) {
+	return hrms.time.is_blocked_attendance_list_route(parts) || hrms.time.is_blocked_checkin_route(parts);
+};
+
 hrms.time.rewrite_nav_item = function (item) {
 	if (!item?.route) {
 		return item;
 	}
 	const parts = hrms.time.route_parts_from_value(item.route);
-	if (!hrms.time.is_blocked_attendance_list_route(parts)) {
+	if (!hrms.time.is_blocked_time_desk_route(parts)) {
 		return item;
 	}
 	return Object.assign({}, item, {
 		route: hrms.time.ATTENDANCE_PORTAL_ROUTE.slice(),
 		route_options: null,
 	});
+};
+
+hrms.time.leave_checkin_desk = function (frm) {
+	if (window._staff_pro_leaving_checkin_desk) {
+		return true;
+	}
+	window._staff_pro_leaving_checkin_desk = true;
+	const is_new = !frm || frm.is_new?.();
+	Promise.resolve(hrms.time.go_attendance_portal()).finally(() => {
+		window._staff_pro_leaving_checkin_desk = false;
+	});
+	if (is_new) {
+		hrms.time.open_add_attendance({
+			employee: frm?.doc?.employee,
+		});
+	}
+	return true;
 };
 
 hrms.time.go_attendance_portal = function () {
@@ -772,7 +883,7 @@ hrms.time.redirect_new_attendance_form = function (frm) {
 	if (
 		prev.length &&
 		!(prev[0] === "Form" && prev[1] === "Attendance") &&
-		!hrms.time.is_blocked_attendance_list_route(prev)
+		!hrms.time.is_blocked_time_desk_route(prev)
 	) {
 		frappe.set_route(prev);
 	} else {
@@ -824,23 +935,21 @@ hrms.time.show_add_entry_dialog = function (listview, opts) {
 				<div class="sp-entry__col sp-entry__col--job">
 					<label class="sp-entry__label">${hrms.time.escape_html(__("Job:"))}</label>
 					<select class="sp-entry__job" aria-label="${hrms.time.escape_html(__("Job"))}">
-						<option value=""></option>
+						<option value="">${hrms.time.escape_html(__("Agent schedule"))}</option>
 					</select>
 					<div class="sp-entry__times">
-						<div class="sp-entry__time-field">
-							<label class="sp-entry__label">${hrms.time.escape_html(__("Start Time"))}</label>
-							<div class="sp-entry__time-wrap">
-								<input type="text" class="sp-entry__start" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8" placeholder="h:mm" aria-label="${hrms.time.escape_html(__("Start Time"))}" value="${hrms.time.escape_html(start_parts.display)}" data-hhmm="${hrms.time.escape_html(start_parts.hhmm)}" />
-								<select class="sp-entry__ampm" aria-label="${hrms.time.escape_html(__("Start time AM or PM"))}">${hrms.time.ampm_options_html(start_parts.period)}</select>
-							</div>
-						</div>
-						<div class="sp-entry__time-field">
-							<label class="sp-entry__label">${hrms.time.escape_html(__("End Time"))}</label>
-							<div class="sp-entry__time-wrap">
-								<input type="text" class="sp-entry__end" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8" placeholder="h:mm" aria-label="${hrms.time.escape_html(__("End Time"))}" value="${hrms.time.escape_html(end_parts.display)}" data-hhmm="${hrms.time.escape_html(end_parts.hhmm)}" />
-								<select class="sp-entry__ampm" aria-label="${hrms.time.escape_html(__("End time AM or PM"))}">${hrms.time.ampm_options_html(end_parts.period)}</select>
-							</div>
-						</div>
+						${hrms.time.entry_time_field_html({
+							label: __("Start Time"),
+							input_class: "sp-entry__start",
+							parts: start_parts,
+							period_label: __("Start time AM or PM"),
+						})}
+						${hrms.time.entry_time_field_html({
+							label: __("End Time"),
+							input_class: "sp-entry__end",
+							parts: end_parts,
+							period_label: __("End time AM or PM"),
+						})}
 					</div>
 					<label class="sp-entry__check">
 						<input type="checkbox" class="sp-entry__working-now" />
@@ -980,6 +1089,52 @@ hrms.time.show_add_entry_dialog = function (listview, opts) {
 		};
 	};
 
+	const apply_job_times = (name) => {
+		const shift = state.shifts.find((row) => row.name === name);
+		if (!shift) {
+			return;
+		}
+		const start = hrms.time.to_hhmm(shift.start_time);
+		const end = hrms.time.to_hhmm(shift.end_time);
+		if (start) {
+			hrms.time.write_entry_time($root.find(".sp-entry__start"), start);
+		}
+		if (end) {
+			hrms.time.write_entry_time($root.find(".sp-entry__end"), end);
+		}
+		hrms.time.sync_entry_end_after_start($root);
+	};
+
+	const selected_schedules = () => {
+		const jobs = [];
+		const seen = new Set();
+		state.employees.forEach((row) => {
+			if (!state.selected.has(row.name)) {
+				return;
+			}
+			const job = row.default_shift || "";
+			if (seen.has(job)) {
+				return;
+			}
+			seen.add(job);
+			jobs.push(job);
+		});
+		return jobs;
+	};
+
+	const apply_job_from_selection = (fill_times = true) => {
+		const $job = $root.find(".sp-entry__job");
+		const jobs = selected_schedules();
+		if (jobs.length === 1 && jobs[0] && state.shifts.some((row) => row.name === jobs[0])) {
+			$job.val(jobs[0]);
+			if (fill_times) {
+				apply_job_times(jobs[0]);
+			}
+			return;
+		}
+		$job.val("");
+	};
+
 	const submit = (add_next) => {
 		const values = collect();
 		if (!values) {
@@ -1030,41 +1185,12 @@ hrms.time.show_add_entry_dialog = function (listview, opts) {
 		}
 		render_users();
 		render_selected();
+		apply_job_from_selection();
 	});
 	$root.on("change", ".sp-entry__job", function () {
-		const name = $(this).val();
-		const shift = state.shifts.find((row) => row.name === name);
-		if (!shift) {
-			return;
-		}
-		const start = hrms.time.to_hhmm(shift.start_time);
-		const end = hrms.time.to_hhmm(shift.end_time);
-		if (start) {
-			hrms.time.write_entry_time($root.find(".sp-entry__start"), start);
-		}
-		if (end) {
-			hrms.time.write_entry_time($root.find(".sp-entry__end"), end);
-		}
-		hrms.time.sync_entry_end_after_start($root);
+		apply_job_times($(this).val());
 	});
-	$root.on("focus", ".sp-entry__start, .sp-entry__end", function () {
-		this.select();
-	});
-	$root.on("input", ".sp-entry__start, .sp-entry__end", function () {
-		$(this).removeClass("is-invalid");
-	});
-	$root.on("blur", ".sp-entry__start, .sp-entry__end", function () {
-		hrms.time.commit_entry_time($(this));
-		hrms.time.sync_entry_end_after_start($root);
-	});
-	$root.on("change", ".sp-entry__ampm", function () {
-		const $input = $(this).closest(".sp-entry__time-wrap").find(".sp-entry__start, .sp-entry__end");
-		if ($input.prop("disabled")) {
-			return;
-		}
-		hrms.time.commit_entry_time($input);
-		hrms.time.sync_entry_end_after_start($root);
-	});
+	hrms.time.bind_entry_time_fields($root);
 	$root.on("change", ".sp-entry__working-now", toggle_working_now);
 	$root.on("click", ".sp-entry__date-btn", () => {
 		const input = $root.find(".sp-entry__date").get(0);
@@ -1105,10 +1231,12 @@ hrms.time.show_add_entry_dialog = function (listview, opts) {
 			});
 			if (preset_shift && state.shifts.some((row) => row.name === preset_shift)) {
 				$job.val(preset_shift);
-			} else if (state.shifts.length) {
-				$job.val(state.shifts[0].name);
+				if (!opts.in_time && !opts.out_time) {
+					apply_job_times(preset_shift);
+				}
+			} else {
+				apply_job_from_selection(!opts.in_time && !opts.out_time);
 			}
-			$job.trigger("change");
 			if (opts.in_time) {
 				const start = hrms.time.to_hhmm(opts.in_time);
 				if (start) {
@@ -1139,6 +1267,9 @@ hrms.time.show_edit_entry_dialog = function (listview, name, pair = {}) {
 		args,
 		callback(r) {
 			const row = r.message || {};
+			const start_parts = hrms.time.to_ampm_parts(hrms.time.to_hhmm(row.in_time));
+			const end_parts = hrms.time.to_ampm_parts(hrms.time.to_hhmm(row.out_time));
+			let $root;
 			const dialog = new frappe.ui.Dialog({
 				title: __("Modify Working Entry"),
 				fields: [
@@ -1156,26 +1287,17 @@ hrms.time.show_edit_entry_dialog = function (listview, name, pair = {}) {
 						reqd: 1,
 						default: row.attendance_date,
 					},
-					{
-						fieldname: "in_time",
-						label: __("Time"),
-						fieldtype: "Time",
-						reqd: 1,
-						default: row.in_time,
-					},
-					{ fieldtype: "Column Break" },
-					{
-						fieldname: "out_time",
-						label: __("To"),
-						fieldtype: "Time",
-						default: row.out_time,
-					},
 					{ fieldtype: "Column Break" },
 					{
 						fieldname: "working_now",
 						label: __("Working Now"),
 						fieldtype: "Check",
 						default: row.working_now,
+					},
+					{ fieldtype: "Section Break" },
+					{
+						fieldname: "times_html",
+						fieldtype: "HTML",
 					},
 					{ fieldtype: "Section Break" },
 					{
@@ -1191,7 +1313,38 @@ hrms.time.show_edit_entry_dialog = function (listview, name, pair = {}) {
 					dialog.hide();
 				},
 				primary_action(values) {
-					const payload = Object.assign({ name }, values);
+					const working_now = cint(values.working_now);
+					const start_time = hrms.time.commit_entry_time($root.find(".sp-entry__start"));
+					const end_time = working_now
+						? { hhmm: "", invalid: false }
+						: hrms.time.commit_entry_time($root.find(".sp-entry__end"));
+					if (!working_now) {
+						hrms.time.sync_entry_end_after_start($root);
+					}
+					const in_time = hrms.time.read_entry_time($root.find(".sp-entry__start"));
+					const out_time = working_now ? "" : hrms.time.read_entry_time($root.find(".sp-entry__end"));
+					if (start_time.invalid) {
+						frappe.msgprint(__("Enter a check-in time like 3:34."));
+						return;
+					}
+					if (!in_time) {
+						frappe.msgprint(__("Check-in time is required."));
+						return;
+					}
+					if (!working_now && end_time.invalid) {
+						frappe.msgprint(__("Enter a check-out time like 6:00."));
+						return;
+					}
+					if (!working_now && !out_time) {
+						frappe.msgprint(__("Check-out time is required."));
+						return;
+					}
+					const payload = Object.assign({}, values, {
+						name,
+						in_time: hrms.time.to_clock(in_time),
+						out_time: working_now ? null : hrms.time.to_clock(out_time),
+					});
+					delete payload.times_html;
 					if (row.in_log) {
 						payload.in_log = row.in_log;
 						payload.out_log = row.out_log || null;
@@ -1204,20 +1357,47 @@ hrms.time.show_edit_entry_dialog = function (listview, name, pair = {}) {
 							if (res.message) {
 								dialog.hide();
 								frappe.show_alert({ message: __("Entry updated"), indicator: "green" });
-								listview.refresh();
+								listview?.refresh?.();
 							}
 						},
 					});
 				},
 			});
 
+			$root = $(`
+				<div class="sp-entry__times">
+					${hrms.time.entry_time_field_html({
+						label: __("Check In"),
+						input_class: "sp-entry__start",
+						parts: start_parts,
+						period_label: __("Check-in AM or PM"),
+					})}
+					${hrms.time.entry_time_field_html({
+						label: __("Check Out"),
+						input_class: "sp-entry__end",
+						parts: end_parts,
+						period_label: __("Check-out AM or PM"),
+					})}
+				</div>
+			`);
+			hrms.time.bind_entry_time_fields($root);
+
 			const toggle_out = () => {
 				const on = cint(dialog.get_value("working_now"));
-				dialog.set_df_property("out_time", "reqd", on ? 0 : 1);
-				dialog.set_df_property("out_time", "hidden", on ? 1 : 0);
+				$root.find(".sp-entry__end").prop("disabled", on);
+				$root.find(".sp-entry__time-field").eq(1).find(".sp-entry__ampm").prop("disabled", on);
+				$root.find(".sp-entry__time-field").eq(1).toggleClass("is-disabled", on);
+				if (!on) {
+					hrms.time.sync_entry_end_after_start($root);
+				}
 			};
 			dialog.fields_dict.working_now.df.onchange = toggle_out;
+			dialog.$wrapper.addClass("sp-edit-entry-dialog");
 			dialog.show();
+			const $host = dialog.fields_dict.times_html.$wrapper;
+			if ($host?.length) {
+				$host.empty().append($root);
+			}
 			toggle_out();
 		},
 	});
@@ -1657,7 +1837,10 @@ hrms.time.show_add_hours_comment_dialog = function (listview, name) {
 	}
 	const original_new_doc = frappe.new_doc;
 	frappe.new_doc = function (doctype, opts, init_callback) {
-		if (doctype === "Attendance" && (opts == null || $.isPlainObject(opts))) {
+		if (
+			(doctype === "Attendance" || doctype === "Employee Checkin") &&
+			(opts == null || $.isPlainObject(opts))
+		) {
 			hrms.time.open_add_attendance(opts || {});
 			return;
 		}
@@ -1672,7 +1855,13 @@ function patch_attendance_list_routes() {
 	}
 	const original = frappe.set_route;
 	frappe.set_route = function () {
-		if (hrms.time.is_blocked_attendance_list_route(hrms.time.normalize_route_args(arguments))) {
+		const parts = hrms.time.normalize_route_args(arguments);
+		if (hrms.time.is_blocked_time_desk_route(parts)) {
+			if (hrms.time.is_new_checkin_route(parts)) {
+				const result = original.apply(this, hrms.time.ATTENDANCE_PORTAL_ROUTE);
+				hrms.time.open_add_attendance({});
+				return result;
+			}
 			return original.apply(this, hrms.time.ATTENDANCE_PORTAL_ROUTE);
 		}
 		return original.apply(this, arguments);
@@ -1688,12 +1877,16 @@ function redirect_attendance_list_if_needed() {
 	const parts = route.length
 		? route
 		: hrms.time.route_parts_from_value(window.location.pathname || "");
-	if (!hrms.time.is_blocked_attendance_list_route(parts)) {
+	if (!hrms.time.is_blocked_time_desk_route(parts)) {
 		return;
 	}
 	window._staff_pro_attendance_list_redirecting = true;
+	const open_entry = hrms.time.is_new_checkin_route(parts);
 	Promise.resolve(hrms.time.go_attendance_portal()).finally(() => {
 		window._staff_pro_attendance_list_redirecting = false;
+		if (open_entry) {
+			hrms.time.open_add_attendance({});
+		}
 	});
 }
 

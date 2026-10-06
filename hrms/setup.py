@@ -703,7 +703,7 @@ def get_custom_fields():
 				"fieldname": "service_type",
 				"fieldtype": "Select",
 				"label": _("Service Type"),
-				"options": "\nInbound\nOutbound\nBlended\nChat\nEmail\nBack Office\nCollections\nTechnical Support",
+				"options": "\nMedical\nLegal",
 				"insert_after": "campaign_name",
 			},
 			{
@@ -761,6 +761,19 @@ def get_custom_fields():
 				"fieldtype": "Date",
 				"label": _("Contract End"),
 				"insert_after": "column_break_contract",
+			},
+			{
+				"fieldname": "agents_section",
+				"fieldtype": "Section Break",
+				"label": _("Agents"),
+				"insert_after": "contract_end_date",
+			},
+			{
+				"fieldname": "client_agents",
+				"fieldtype": "Table",
+				"label": _("Agents"),
+				"options": "Client Agent",
+				"insert_after": "agents_section",
 			},
 		],
 		"Sales Invoice": [

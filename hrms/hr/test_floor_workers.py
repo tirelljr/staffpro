@@ -109,6 +109,19 @@ class TestFloorWorkers(HRMSTestSuite):
 		ensure_floor_worker_hours(monday, monday, employee=employee)
 		self.assertTrue(_attendance(employee, monday))
 
+	def test_eight_to_five_schedule_is_eight_paid_hours(self):
+		employee = self._floor_worker(
+			"floor.eight.to.five@example.com",
+			floor_worker_start_time="08:00:00",
+			floor_worker_end_time="17:00:00",
+		)
+		monday = _recent_weekday(0)
+		ensure_floor_worker_hours(monday, monday, employee=employee)
+		attendance = _attendance(employee, monday)
+		self.assertTrue(attendance)
+		self.assertEqual(get_datetime(attendance.in_time).hour, 8)
+		self.assertEqual(flt(attendance.working_hours), 8)
+
 	def test_existing_attendance_is_not_overwritten(self):
 		employee = self._floor_worker("floor.keep@example.com")
 		monday = _recent_weekday(0)

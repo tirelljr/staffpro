@@ -155,6 +155,56 @@ class TestDailyPay(HRMSTestSuite):
 		self.assertTrue(payload["rows"][0].get("in_log"))
 		self.assertFalse(payload["rows"][0].get("out_log"))
 
+	def test_single_pair_without_lunch_punch_is_eight_paid_hours(self):
+		from datetime import datetime
+
+		from hrms.payroll.daily_pay import credited_hours_for_pairs
+
+		pairs = [{"hours": 9.0, "open": False}]
+		self.assertEqual(flt(credited_hours_for_pairs(pairs, 9.0, None, None)), 8)
+
+		start = datetime(2026, 10, 5, 8, 0)
+		end = datetime(2026, 10, 5, 17, 0)
+		self.assertEqual(flt(credited_hours_for_pairs(pairs, 9.0, start, end)), 8)
+
+		lunch_pairs = [
+			{"hours": 4.0, "open": False},
+			{"hours": 4.0, "open": False},
+		]
+		self.assertEqual(flt(credited_hours_for_pairs(lunch_pairs, 8.0, start, end)), 8)
+		self.assertEqual(flt(credited_hours_for_pairs([{"hours": 4.0, "open": False}], 4.0, start, end)), 4)
+
+		employee = make_employee("test_eight_to_five_lunch@example.com", company="_Test Company")
+		make_salary_structure(
+			"Eight To Five Lunch Structure",
+			"Weekly",
+			employee=employee,
+			company="_Test Company",
+			from_date=nowdate(),
+			base=500,
+			other_details={"hour_rate": 12.5},
+		)
+		day = nowdate()
+		name = add_hours_entry(employee, day, "08:00:00", "17:00:00")
+		doc = frappe.get_doc("Attendance", name)
+		self.assertEqual(flt(doc.working_hours), 8)
+		self.assertEqual(flt(doc.daily_pay), 100)
+
+		payload = get_hours_rows(from_date=day, to_date=day, employee=employee)
+		self.assertEqual(len(payload["rows"]), 1)
+		self.assertEqual(flt(payload["rows"][0]["working_hours"]), 8)
+		self.assertEqual(flt(payload["rows"][0]["daily_pay"]), 100)
+
+		frappe.db.set_value(
+			"Attendance",
+			name,
+			{"working_hours": 9, "daily_pay": 112.5, "net_daily_pay": 112.5},
+			update_modified=False,
+		)
+		stale = get_hours_rows(from_date=day, to_date=day, employee=employee)
+		self.assertEqual(flt(stale["rows"][0]["working_hours"]), 8)
+		self.assertEqual(flt(stale["rows"][0]["daily_pay"]), 100)
+
 	def test_pair_checkin_logs_helper(self):
 		logs = [
 			frappe._dict(name="in1", log_type="IN", time="2026-08-13 09:00:00"),

@@ -15,6 +15,10 @@ frappe.listview_settings["Employee Checkin"] = {
 		},
 	},
 	onload: function (listview) {
+		if (hrms.time?.go_attendance_portal) {
+			hrms.time.go_attendance_portal();
+			return;
+		}
 		if (hrms.time?.setup_range_filters) {
 			hrms.time.setup_range_filters(listview, {
 				date_field: "time",

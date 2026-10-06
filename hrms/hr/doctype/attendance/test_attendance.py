@@ -33,6 +33,7 @@ from hrms.hr.doctype.attendance.attendance import (
 	get_calendar_day_roster,
 	get_events,
 	get_hours_entry,
+	get_hours_filter_options,
 	get_hours_rows,
 	get_hours_totals,
 	get_unmarked_days,
@@ -478,6 +479,22 @@ class TestAttendance(HRMSTestSuite):
 		cancel_hours_entry(name)
 		self.assertFalse(frappe.db.exists("Attendance", {"name": name, "docstatus": ("<", 2)}))
 
+	def test_add_hours_entry_reuses_existing_checkin_timestamp(self):
+		employee = make_employee("test_hours_reuse_checkin@example.com", company="_Test Company")
+		date = nowdate()
+		first = add_hours_entry(employee, date, "09:00:00", "17:00:00")
+		second = add_hours_entry(employee, date, "09:00:00", "17:00:00")
+		self.assertEqual(first, second)
+
+		checkins = frappe.get_all(
+			"Employee Checkin",
+			filters={"employee": employee, "attendance": first},
+			fields=["log_type"],
+			order_by="time",
+		)
+		self.assertEqual([row.log_type for row in checkins], ["IN", "OUT"])
+		self.assertEqual(flt(frappe.db.get_value("Attendance", first, "working_hours")), 8)
+
 	def test_add_hours_entry_same_day_appends_pair(self):
 		employee = make_employee("test_hours_append@example.com", company="_Test Company")
 		date = nowdate()
@@ -533,6 +550,34 @@ class TestAttendance(HRMSTestSuite):
 		self.assertEqual(len(names), 2)
 		self.assertEqual(frappe.db.get_value("Attendance", names[0], "employee"), employee_one)
 		self.assertEqual(frappe.db.get_value("Attendance", names[1], "employee"), employee_two)
+
+	def test_add_hours_entry_uses_employee_schedule_when_job_omitted(self):
+		from hrms.hr.doctype.shift_type.test_shift_type import setup_shift_type
+
+		day = setup_shift_type(shift_type="Hours Day Shift", start_time="07:00:00", end_time="16:00:00")
+		night = setup_shift_type(shift_type="Hours Night Shift", start_time="09:00:00", end_time="18:00:00")
+		employee_one = make_employee(
+			"test_hours_schedule_one@example.com",
+			company="_Test Company",
+			default_shift=day.name,
+		)
+		employee_two = make_employee(
+			"test_hours_schedule_two@example.com",
+			company="_Test Company",
+			default_shift=night.name,
+		)
+		date = nowdate()
+		names = add_hours_entries([employee_one, employee_two], date, "09:00:00", "18:00:00")
+		self.assertEqual(frappe.db.get_value("Attendance", names[0], "shift"), day.name)
+		self.assertEqual(frappe.db.get_value("Attendance", names[1], "shift"), night.name)
+
+		override = add_hours_entry(employee_one, add_days(date, 1), "09:00:00", "18:00:00", shift=night.name)
+		self.assertEqual(frappe.db.get_value("Attendance", override, "shift"), night.name)
+
+		options = get_hours_filter_options()
+		by_name = {row.name: row for row in options.get("employees") or []}
+		self.assertEqual(by_name[employee_one].default_shift, day.name)
+		self.assertEqual(by_name[employee_two].default_shift, night.name)
 
 	def test_add_hours_adjustment_updates_working_hours(self):
 		employee = make_employee("test_hours_adjustment@example.com", company="_Test Company")

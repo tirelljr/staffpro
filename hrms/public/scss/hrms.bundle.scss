@@ -14,3 +14,60 @@
 	line-height: 1.45;
 	text-align: right;
 }
+
+[id="page-List/Customer/List"] .filter-section.staff-pro-client-actions-ready > .sort-selector,
+[id="page-List/Customer/List"] .page-form.staff-pro-client-actions-ready > .sort-selector {
+	display: none !important;
+}
+
+[id="page-List/Customer/List"] .staff-pro-client-list-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
+[id="page-List/Customer/List"] .staff-pro-client-list-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 32px;
+	min-width: 132px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 6px;
+	color: #ffffff;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	appearance: none;
+	box-shadow: none;
+}
+
+[id="page-List/Customer/List"] .staff-pro-client-add-btn {
+	background: #111111;
+}
+
+[id="page-List/Customer/List"] .staff-pro-client-add-btn:hover,
+[id="page-List/Customer/List"] .staff-pro-client-add-btn:focus {
+	background: #000000;
+	color: #ffffff;
+}
+
+[id="page-List/Customer/List"] .staff-pro-client-delete-btn {
+	background: #dc2626;
+}
+
+[id="page-List/Customer/List"] .staff-pro-client-delete-btn:hover,
+[id="page-List/Customer/List"] .staff-pro-client-delete-btn:focus {
+	background: #b91c1c;
+	color: #ffffff;
+}
+
+[id="page-List/Customer/List"] .staff-pro-client-list-btn[hidden] {
+	display: none !important;
+}

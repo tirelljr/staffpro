@@ -605,8 +605,8 @@ const LIST_EMPTY = {
 	"Employee Checkin": {
 		title: __("No check-ins yet"),
 		text: __("The first check-in turns this list into a live time clock."),
-		button: __("Add Checkin"),
-		doctype: "Employee Checkin",
+		button: __("Add Entry"),
+		doctype: "Attendance",
 	},
 	"Job Opening": {
 		title: __("No open roles"),

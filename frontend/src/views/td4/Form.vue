@@ -91,7 +91,7 @@
 								/>
 							</label>
 							<label class="block text-sm text-gray-700">
-								{{ __("(I) Employee TIN") }}
+								{{ __("(I) Employee TIN (optional)") }}
 								<input
 									v-model="form.employee_tin"
 									type="text"
@@ -129,18 +129,15 @@
 									</button>
 								</div>
 							</label>
-							<label class="block text-sm text-gray-700">
-								{{ __("(B) Number of Weeks") }}
-								<input
-									v-model="form.number_of_weeks"
-									type="number"
-									min="1"
-									max="53"
-									step="1"
-									class="mt-1 w-full rounded-md border px-3 py-2 text-sm"
-									:disabled="readOnly"
-								/>
-							</label>
+							<div class="block text-sm text-gray-700">
+								<span>{{ __("(B) Number of Weeks") }}</span>
+								<p class="mt-1 rounded-md border bg-gray-50 px-3 py-2 text-sm text-gray-900">
+									{{ form.number_of_weeks }}
+								</p>
+								<p class="mt-1 text-xs text-gray-500">
+									{{ __("Filled for the full working year.") }}
+								</p>
+							</div>
 							<label v-for="field in moneyFields" :key="field.name" class="block text-sm text-gray-700">
 								{{ __(field.label) }}
 								<input
@@ -378,9 +375,11 @@ async function loadForm() {
 	errorMessage.value = ""
 	try {
 		const data = await loader.submit({ name })
+		const reportingYear = data.reporting_year || new Date().getFullYear()
 		form.value = {
 			...data,
-			reporting_year: data.reporting_year || new Date().getFullYear(),
+			reporting_year: reportingYear,
+			number_of_weeks: weeksInWorkingYear(reportingYear),
 			date_signed: data.date_signed || formatISODate(new Date()),
 		}
 		if (form.value.date_signed) {
@@ -398,6 +397,7 @@ function shiftYear(delta) {
 	const next = Number(form.value.reporting_year || new Date().getFullYear()) + delta
 	if (next < 2000 || next > 2100) return
 	form.value.reporting_year = next
+	form.value.number_of_weeks = weeksInWorkingYear(next)
 }
 
 function shiftMonth(delta) {
@@ -480,17 +480,12 @@ function clearSignature() {
 
 async function submitForm() {
 	errorMessage.value = ""
-	const weeks = Number(form.value.number_of_weeks)
 	if (!String(form.value.employee_address || "").trim()) {
 		errorMessage.value = __("Employee address is required.")
 		return
 	}
-	if (!String(form.value.social_security || "").trim() || !String(form.value.employee_tin || "").trim()) {
-		errorMessage.value = __("Social security number and employee TIN are required.")
-		return
-	}
-	if (!Number.isInteger(weeks) || weeks < 1 || weeks > 53) {
-		errorMessage.value = __("Number of weeks must be a whole number from 1 to 53.")
+	if (!String(form.value.social_security || "").trim()) {
+		errorMessage.value = __("Social security number is required.")
 		return
 	}
 	if (!form.value.date_signed) {
@@ -516,7 +511,6 @@ async function submitForm() {
 				employee_address: form.value.employee_address,
 				social_security: form.value.social_security,
 				employee_tin: form.value.employee_tin,
-				number_of_weeks: Number(form.value.number_of_weeks),
 				total_income: Number(form.value.total_income || 0),
 				total_taxable_income: Number(form.value.total_taxable_income || 0),
 				non_taxable_income: Number(form.value.non_taxable_income || 0),
@@ -543,6 +537,15 @@ async function submitForm() {
 
 function signOut() {
 	session.logout.submit()
+}
+
+function weeksInWorkingYear(year) {
+	const value = Number(year)
+	const dec28 = new Date(Date.UTC(value, 11, 28))
+	const day = dec28.getUTCDay() || 7
+	const thursday = Date.UTC(value, 11, 28 + (4 - day))
+	const jan1 = Date.UTC(new Date(thursday).getUTCFullYear(), 0, 1)
+	return Math.ceil(((thursday - jan1) / 86400000 + 1) / 7)
 }
 
 function cents(value) {

@@ -315,10 +315,17 @@ doc_events = {
 		],
 	},
 	"Customer": {
-		"onload": "hrms.hr.role_access.redact_customer",
+		"onload": [
+			"hrms.hr.role_access.redact_customer",
+			"hrms.payroll.bpo_customer.load_client_agents",
+		],
 		"before_validate": "hrms.hr.role_access.restore_customer_fields",
 		"validate": "hrms.payroll.bpo_client_accounts.set_client_billing_defaults",
-		"after_insert": "hrms.payroll.bpo_client_accounts.after_insert_customer",
+		"after_insert": [
+			"hrms.payroll.bpo_client_accounts.after_insert_customer",
+			"hrms.payroll.bpo_customer.sync_client_agents",
+		],
+		"on_update": "hrms.payroll.bpo_customer.sync_client_agents",
 	},
 	"System Settings": {
 		"validate": [
@@ -397,6 +404,7 @@ scheduler_events = {
 	"hourly": [
 		"hrms.hr.doctype.daily_work_summary_group.daily_work_summary_group.trigger_emails",
 		"hrms.hr.doctype.holiday_work_deadline.holiday_work_deadline.apply_default_working_after_deadline",
+		"hrms.hr.auto_clock_out.run_scheduled_forgotten_clock_outs",
 	],
 	"hourly_long": [
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
@@ -483,6 +491,7 @@ override_whitelisted_methods = {
 	"frappe.desk.reportview.delete_items": "hrms.hr.force_delete.delete_items",
 	"frappe.client.delete": "hrms.hr.force_delete.client_delete",
 	"frappe.desk.desktop.get_workspace_sidebar_items": "hrms.overrides.desk_compat.get_workspace_sidebar_items",
+	"frappe.desk.notifications.get_open_count": "hrms.overrides.dashboard_overrides.get_open_count",
 }
 #
 # each overriding function accepts a `data` argument;
@@ -495,6 +504,7 @@ override_doctype_dashboards = {
 	"Project": "hrms.overrides.dashboard_overrides.get_dashboard_for_project",
 	"Timesheet": "hrms.overrides.dashboard_overrides.get_dashboard_for_timesheet",
 	"Bank Account": "hrms.overrides.dashboard_overrides.get_dashboard_for_bank_account",
+	"Customer": "hrms.overrides.dashboard_overrides.get_dashboard_for_customer",
 }
 
 # exempt linked doctypes from being automatically cancelled

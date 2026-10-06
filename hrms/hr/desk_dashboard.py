@@ -548,10 +548,17 @@ def _day_checkin_stats_by_employee(employee_ids: list[str], day) -> dict[str, di
 	if not employee_ids:
 		return {}
 
-	from hrms.payroll.daily_pay import _as_datetime, _hours_between, _log_time, _log_type, pair_checkin_logs
+	from hrms.payroll.daily_pay import (
+		_as_datetime,
+		_hours_between,
+		_log_time,
+		_log_type,
+		apply_single_pair_lunch,
+		pair_checkin_logs,
+	)
 
 	day = getdate(day)
-	attendance_fields = ["employee", "in_time", "out_time"]
+	attendance_fields = ["employee", "in_time", "out_time", "shift"]
 	if frappe.db.has_column("Attendance", "working_hours"):
 		attendance_fields.append("working_hours")
 	attendance_by_employee = {
@@ -594,15 +601,25 @@ def _day_checkin_stats_by_employee(employee_ids: list[str], day) -> dict[str, di
 	for employee in employee_ids:
 		logs = punches_by_employee.get(employee) or []
 		result = pair_checkin_logs(logs)
-		live = flt(result.get("working_hours"))
+		attendance = attendance_by_employee.get(employee)
 		open_pairs = [pair for pair in result.get("pairs") or [] if pair.get("open") and pair.get("in_time")]
+		if not open_pairs:
+			apply_single_pair_lunch(
+				result,
+				logs,
+				day,
+				getattr(attendance, "shift", None) if attendance else None,
+				employee=employee,
+			)
+		live = flt(result.get("working_hours"))
 		if open_pairs:
 			for pair in open_pairs:
 				live = flt(live + _hours_between(pair["in_time"], as_of), 2)
 			hours = live
+		elif logs:
+			hours = live
 		else:
-			stored = flt((attendance_by_employee.get(employee) or {}).get("working_hours"))
-			hours = stored if stored else live
+			hours = flt((attendance or {}).get("working_hours"))
 
 		first_in = _as_datetime(result.get("in_time"))
 		out_times = [

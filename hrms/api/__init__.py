@@ -176,10 +176,10 @@ def _employee_hours_payload(from_date: str | None = None, to_date: str | None = 
 		_decorate_hours_rows,
 		_expand_attendance_to_hour_rows,
 		_hours_approval_status,
+		_hours_date_presets,
 		_hours_filters,
 		_hours_list_fields,
 		_sum_hour_buckets,
-		get_hours_date_presets,
 	)
 
 	employee_info = get_current_employee_info()
@@ -187,14 +187,14 @@ def _employee_hours_payload(from_date: str | None = None, to_date: str | None = 
 		frappe.throw(_("Employee not found"), frappe.PermissionError)
 
 	employee = employee_info.name
-	presets = get_hours_date_presets()
+	presets = _hours_date_presets()
 	selected = (preset or "").strip()
 	if selected and selected in presets:
 		from_date, to_date = presets[selected]
 	if not from_date or not to_date:
 		from_date, to_date = presets.get("current_pay_period") or [str(getdate()), str(getdate())]
 
-	rows = frappe.get_list(
+	rows = frappe.get_all(
 		"Attendance",
 		fields=_hours_list_fields(),
 		filters=_hours_filters(from_date, to_date, employee),

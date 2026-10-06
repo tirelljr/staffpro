@@ -188,3 +188,5 @@ hrms.patches.v16_0.add_admin_backups #2026-09-30-admin-backups
 hrms.patches.v16_0.ensure_company_fiscal_years #2026-09-30-fiscal-years
 hrms.patches.v16_0.remove_error_log_sidebar #2026-09-30-hide-error-log
 hrms.patches.v16_0.sync_role_switch_permissions #2026-10-01-role-switch-open
+hrms.patches.v16_0.resync_missing_lunch_hours #2026-10-05-unpaid-lunch
+hrms.patches.v16_0.restore_client_form_permissions #2026-10-06-client-write

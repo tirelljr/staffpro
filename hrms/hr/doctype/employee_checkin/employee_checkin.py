@@ -73,9 +73,10 @@ class EmployeeCheckin(Document):
 			},
 		)
 		if doc:
-			doc_link = frappe.get_desk_link("Employee Checkin", doc)
 			frappe.throw(
-				_("This employee already has a log with the same timestamp.{0}").format("<Br>" + doc_link)
+				_("This employee already has a log with the same timestamp.")
+				+ " "
+				+ frappe.bold(self.employee_name or self.employee)
 			)
 
 	def validate_time_change(self):

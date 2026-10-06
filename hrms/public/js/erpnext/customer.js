@@ -24,6 +24,7 @@ frappe.ui.form.on("Customer", {
 		apply_bpo_customer_layout(frm);
 		strip_erpnext_customer_actions(frm);
 		add_client_invoice_action(frm);
+		set_client_agent_query(frm);
 		setTimeout(() => apply_bpo_customer_layout(frm), 150);
 		setTimeout(() => strip_erpnext_customer_actions(frm), 150);
 	},
@@ -60,12 +61,24 @@ const HIDDEN_CUSTOMER_FIELDS = [
 	"is_frozen",
 	"companies",
 	"credit_limits",
+	"credit_limit_section",
 	"tax_tab",
 	"sales_team_tab",
 	"settings_tab",
 	"portal_users_tab",
 	"more_info",
 	"more_info_tab",
+	"accounting_tab",
+	"loyalty_points_tab",
+	"internal_customer_section",
+	"accounts",
+	"supplier_numbers",
+	"image",
+	"on_hold",
+	"block_customer_section",
+	"connections_tab",
+	"customer_group",
+	"column_break0",
 ];
 
 const CUSTOMER_LABELS = {
@@ -82,9 +95,27 @@ const CUSTOMER_LABELS = {
 	alias: "Short Name",
 };
 
-const HIDDEN_CUSTOMER_TABS = ["Tax", "Sales Team", "Portal Users", "Settings", "More Info"];
+const HIDDEN_CUSTOMER_TABS = [
+	"Tax",
+	"Sales Team",
+	"Portal Users",
+	"Settings",
+	"More Info",
+	"Accounting",
+	"Loyalty Points",
+	"Connections",
+];
 
 function apply_bpo_customer_layout(frm) {
+	["customer_name", "alias", "campaign_name", "hours_of_operation", "client_agents"].forEach((fieldname) => {
+		if (frm.fields_dict[fieldname]) {
+			frm.set_df_property(fieldname, "hidden", 0);
+		}
+	});
+	if (frm.fields_dict.service_type) {
+		frm.set_df_property("service_type", "options", "\nMedical\nLegal");
+	}
+
 	HIDDEN_CUSTOMER_FIELDS.forEach((fieldname) => {
 		if (frm.fields_dict[fieldname]) {
 			frm.set_df_property(fieldname, "hidden", 1);
@@ -137,6 +168,13 @@ function strip_erpnext_customer_actions(frm) {
 	["Quotation", "Sales Order", "Opportunity", "Subscription", "Payment Request"].forEach((label) => {
 		frm.remove_custom_button(__(label), __("Create"));
 	});
+}
+
+function set_client_agent_query(frm) {
+	if (!frm.fields_dict.client_agents) return;
+	frm.set_query("employee", "client_agents", () => ({
+		filters: { status: "Active" },
+	}));
 }
 
 function add_client_invoice_action(frm) {

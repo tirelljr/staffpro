@@ -81,3 +81,26 @@ class TestEmployeeHoursAPI(HRMSTestSuite):
 		frappe.set_user(user)
 		with self.assertRaises(frappe.ValidationError):
 			add_employee_hours_note(name, "   ")
+
+	def test_agent_can_view_hours_without_attendance_doctype_access(self):
+		from hrms.hr.doctype.attendance.attendance import get_hours_date_presets
+
+		employee = make_employee("pwa.hours.noperm@example.com", company="_Test Company")
+		user = frappe.db.get_value("Employee", employee, "user_id")
+		add_hours_entry(employee, nowdate(), "08:00:00", "12:00:00")
+
+		user_doc = frappe.get_doc("User", user)
+		user_doc.remove_roles("Employee")
+		if frappe.db.exists("Role", "Employee Self Service"):
+			user_doc.add_roles("Employee Self Service")
+		frappe.db.set_value("User", user, "user_type", "Website User")
+		frappe.clear_cache(user=user)
+
+		frappe.set_user(user)
+		self.assertFalse(frappe.has_permission("Attendance", "read"))
+		with self.assertRaises(frappe.PermissionError):
+			get_hours_date_presets()
+
+		data = get_employee_hours(from_date=nowdate(), to_date=nowdate())
+		self.assertEqual(data["employee"], employee)
+		self.assertTrue(any(flt(row.get("total") or row.get("working_hours")) >= 4 for row in data["rows"]))

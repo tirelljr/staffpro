@@ -51,8 +51,9 @@ def _update_child_table(doc, fieldname: str, rows: list[dict]):
 
 def execute():
 	"""Ensure every workspace sidebar row has an appropriate Lucide icon."""
+	workspace_has_sidebar = frappe.get_meta("Workspace").has_field("sidebar_items")
 	for workspace_name in HRMS_WORKSPACES:
-		if not frappe.db.exists("Workspace", workspace_name):
+		if not workspace_has_sidebar or not frappe.db.exists("Workspace", workspace_name):
 			continue
 		workspace = frappe.get_doc("Workspace", workspace_name)
 		rows = apply_icons_to_rows([_clean_row(row) for row in (workspace.sidebar_items or [])])

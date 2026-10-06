@@ -37,6 +37,15 @@ class TestEmployeeCheckin(HRMSTestSuite):
 		frappe.db.delete("Employee Checkin")
 		frappe.db.set_single_value("HR Settings", "allow_geolocation_tracking", 0)
 
+	def test_duplicate_timestamp_error_does_not_link_to_checkin_form(self):
+		employee = make_employee("test_duplicate_checkin_link@example.com", company="_Test Company")
+		when = now_datetime().replace(microsecond=0)
+		make_checkin(employee, time=when)
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			make_checkin(employee, time=when)
+		self.assertNotIn("/employee-checkin", str(ctx.exception))
+		self.assertNotIn("href=", str(ctx.exception).lower())
+
 	def test_geolocation_tracking(self):
 		employee = make_employee("test_add_log_based_on_employee_field@example.com", company="_Test Company")
 		checkin = make_checkin(employee)

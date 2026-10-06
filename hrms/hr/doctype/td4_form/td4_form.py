@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import re
+from datetime import date
 
 import frappe
 from frappe import _
@@ -26,7 +27,6 @@ EDITABLE_FIELDS = (
 	"employee_address",
 	"social_security",
 	"employee_tin",
-	"number_of_weeks",
 	"total_income",
 	"total_taxable_income",
 	"non_taxable_income",
@@ -102,6 +102,9 @@ class TD4Form(Document):
 			self.social_security = identity["social_security"]
 		if self.is_new() and not self.employee_tin:
 			self.employee_tin = identity["employee_tin"]
+		if not cint(self.reporting_year):
+			self.reporting_year = getdate().year
+		self.number_of_weeks = weeks_in_working_year(self.reporting_year)
 
 	def _assert_single_open_request(self):
 		existing = frappe.db.exists(
@@ -121,14 +124,8 @@ class TD4Form(Document):
 			frappe.throw(_("Employee address is required."))
 		if not cstr(self.social_security).strip():
 			frappe.throw(_("Social security number is required."))
-		if not cstr(self.employee_tin).strip():
-			frappe.throw(_("Employee TIN is required."))
+		self.employee_tin = cstr(self.employee_tin).strip()
 		self._tag_filler()
-
-		weeks = flt(self.number_of_weeks)
-		if weeks != int(weeks) or int(weeks) < 1 or int(weeks) > 53:
-			frappe.throw(_("Number of weeks must be a whole number from 1 to 53."))
-		self.number_of_weeks = int(weeks)
 
 		amounts = {
 			"total_income": _("Total income"),
@@ -240,6 +237,14 @@ def company_address(company: str) -> str:
 	return "\n".join(line.strip() for line in text.splitlines() if line.strip())
 
 
+def weeks_in_working_year(year: int | None = None) -> int:
+	"""ISO weeks in the calendar working year. Agents do not enter this."""
+	year = cint(year) or getdate().year
+	if year < 2000 or year > 2100:
+		year = getdate().year
+	return date(year, 12, 28).isocalendar()[1]
+
+
 def public_dict(doc) -> dict:
 	payload = {field: doc.get(field) for field in PUBLIC_FIELDS}
 	if payload.get("date_signed"):
@@ -247,6 +252,9 @@ def public_dict(doc) -> dict:
 	if payload.get("filled_on"):
 		payload["filled_on"] = cstr(payload["filled_on"])
 	payload["dismiss_count"] = cint(payload.get("dismiss_count"))
+	year = cint(payload.get("reporting_year")) or getdate().year
+	payload["reporting_year"] = year
+	payload["number_of_weeks"] = weeks_in_working_year(year)
 	return payload
 
 

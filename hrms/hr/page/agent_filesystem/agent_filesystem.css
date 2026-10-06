@@ -533,6 +533,10 @@ button.sp-afs-crumb:hover {
 	cursor: default;
 }
 
+.body-sidebar:not([data-sp-sidebar="filesystem"]) .sidebar-item-container.sp-afs-nav {
+	display: none !important;
+}
+
 .sidebar-item-container.sp-afs-nav .item-anchor {
 	cursor: pointer;
 }

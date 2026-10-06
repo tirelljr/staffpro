@@ -17,6 +17,7 @@ from hrms.hr.doctype.td4_form.td4_form import (
 	get_td4_roster,
 	request_td4,
 	submit_td4,
+	weeks_in_working_year,
 )
 from hrms.tests.utils import HRMSTestSuite
 
@@ -96,16 +97,34 @@ class TestTD4Form(HRMSTestSuite):
 		frappe.set_user(other.user_id)
 		self.assertRaises(frappe.PermissionError, get_td4, name)
 
-	def test_submit_checks_income_total_and_weeks(self):
+	def test_weeks_follow_the_working_year(self):
+		self.assertEqual(weeks_in_working_year(2025), 52)
+		self.assertEqual(weeks_in_working_year(2026), 53)
+
+	def test_submit_checks_income_total(self):
 		agent = self._make_agent("td4.invalid@example.com", tin="TIN-1", ssn="00999", address="1 Main")
 		frappe.set_user(agent.user_id)
 		name = ensure_initial_td4()["name"]
-		values = self._values(total_income=50, total_taxable_income=40, non_taxable_income=5, commissions=5)
-		values["number_of_weeks"] = 60
-		self._assert_error(lambda: submit_td4(name, values), "weeks")
-		values["number_of_weeks"] = 10
-		values["total_income"] = 10
+		values = self._values(total_income=10, total_taxable_income=40, non_taxable_income=5, commissions=5)
 		self._assert_error(lambda: submit_td4(name, values), "total income")
+
+	@patch("hrms.hr.doctype.td4_form.td4_form.get_pdf", return_value=PDF_BYTES)
+	def test_submit_fills_weeks_for_the_working_year(self, _pdf):
+		agent = self._make_agent("td4.weeks@example.com", tin="TIN-8", ssn="00222", address="7 King Street")
+		frappe.set_user(agent.user_id)
+		name = ensure_initial_td4()["name"]
+		submitted = submit_td4(name, self._values(reporting_year=2026, number_of_weeks=10))
+		self.assertEqual(submitted["reporting_year"], 2026)
+		self.assertEqual(submitted["number_of_weeks"], 53)
+
+	@patch("hrms.hr.doctype.td4_form.td4_form.get_pdf", return_value=PDF_BYTES)
+	def test_submit_allows_blank_employee_tin(self, _pdf):
+		agent = self._make_agent("td4.nottin@example.com", tin="", ssn="00123", address="8 Queen Street")
+		frappe.set_user(agent.user_id)
+		name = ensure_initial_td4()["name"]
+		submitted = submit_td4(name, self._values(employee_tin="", social_security="00123", employee_address="8 Queen Street"))
+		self.assertEqual(submitted["status"], "Submitted")
+		self.assertEqual(submitted["employee_tin"], "")
 
 	@patch("hrms.hr.doctype.td4_form.td4_form.get_pdf", return_value=PDF_BYTES)
 	def test_submit_signs_and_files_pdf(self, _pdf):

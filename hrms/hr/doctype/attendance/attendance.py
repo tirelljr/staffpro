@@ -860,6 +860,35 @@ def get_unmarked_days(
 	return unmarked_days
 
 
+def _schedule_shift_for_employee(employee: str, for_date: str | date | None = None) -> str | None:
+	if not employee:
+		return None
+
+	if not for_date:
+		for_date = nowdate()
+
+	for_date = getdate(for_date)
+	assignments = frappe.db.get_all(
+		"Shift Assignment",
+		filters={
+			"employee": employee,
+			"docstatus": 1,
+			"status": "Active",
+			"start_date": ("<=", for_date),
+		},
+		fields=["shift_type", "start_date", "end_date"],
+		order_by="start_date desc",
+		limit=20,
+	)
+	for row in assignments:
+		if row.end_date and getdate(row.end_date) < for_date:
+			continue
+		if row.shift_type:
+			return row.shift_type
+
+	return frappe.db.get_value("Employee", employee, "default_shift")
+
+
 @frappe.whitelist()
 def get_employee_shift(employee: str, for_date: str | date | None = None) -> str | None:
 	if not employee:
@@ -868,35 +897,7 @@ def get_employee_shift(employee: str, for_date: str | date | None = None) -> str
 	if employee and not frappe.has_permission("Employee", "read", employee):
 		return None
 
-	if not for_date:
-		for_date = nowdate()
-
-	for_date = getdate(for_date)
-
-	if not frappe.has_permission("Shift Assignment", "read"):
-		return None
-
-	shifts = frappe.get_all(
-		"Shift Assignment",
-		filters={
-			"employee": employee,
-			"docstatus": 1,
-			"status": "Active",
-			"start_date": ("<=", for_date),
-		},
-		fields=["shift_type", "start_date"],
-		order_by="start_date desc",
-		limit=1,
-	)
-
-	if shifts:
-		return shifts[0].shift_type
-
-	default_shift = frappe.db.get_value("Employee", employee, "default_shift")
-	if default_shift:
-		return default_shift
-
-	return None
+	return _schedule_shift_for_employee(employee, for_date)
 
 
 def _combine_date_and_time(attendance_date, clock_time) -> datetime:
@@ -973,6 +974,16 @@ def _clock_str(value) -> str | None:
 
 
 def _insert_hours_checkin(employee: str, log_type: str, when: datetime, shift: str | None = None):
+	existing = frappe.db.get_value(
+		"Employee Checkin",
+		{"employee": employee, "log_type": log_type, "time": when},
+		"name",
+	)
+	if existing:
+		if shift:
+			frappe.db.set_value("Employee Checkin", existing, "shift", shift, update_modified=False)
+		return frappe.get_doc("Employee Checkin", existing)
+
 	log = frappe.get_doc(
 		{
 			"doctype": "Employee Checkin",
@@ -1075,6 +1086,7 @@ def add_hours_entry(
 		frappe.throw(_("Out time is required."))
 
 	attendance_date = getdate(attendance_date)
+	shift = shift or _schedule_shift_for_employee(employee, attendance_date)
 	existing = _ensure_not_on_leave(employee, attendance_date, shift)
 
 	in_dt = _combine_date_and_time(attendance_date, in_time)
@@ -1655,13 +1667,20 @@ def _checkins_by_employee_date(rows: list) -> dict[tuple, list]:
 
 def _fill_hours_from_clock(row: dict) -> None:
 	"""If hours were stored as 0, derive them from this row's in/out clocks."""
-	from hrms.payroll.daily_pay import _hours_between
+	from hrms.payroll.daily_pay import _hours_between, credited_hours_for_pairs, scheduled_work_window
 
 	if not flt(row.get("working_hours")):
 		if row.get("in_time") and row.get("out_time"):
 			hours = _hours_between(row.get("in_time"), row.get("out_time"))
 			if hours:
-				row["working_hours"] = hours
+				start, end = scheduled_work_window(
+					row.get("employee"),
+					row.get("attendance_date"),
+					shift_name=row.get("shift"),
+				)
+				row["working_hours"] = credited_hours_for_pairs(
+					[{"hours": hours, "open": False}], hours, start, end
+				)
 
 
 def _ensure_hours_row_pay(row: dict, holiday_ctx: dict | None = None) -> None:
@@ -1734,7 +1753,9 @@ def _expand_attendance_to_hour_rows(rows: list) -> list:
 			continue
 
 		result = pair_checkin_logs(logs)
-		apply_single_pair_lunch(result, logs, base.get("attendance_date"), base.get("shift"))
+		apply_single_pair_lunch(
+			result, logs, base.get("attendance_date"), base.get("shift"), employee=base.get("employee")
+		)
 		if not result["pairs"]:
 			base.setdefault("kind", "attendance")
 			base.setdefault("in_log", None)
@@ -1771,8 +1792,18 @@ def _expand_attendance_to_hour_rows(rows: list) -> list:
 			)
 			day_parts.append(pair_row)
 
-		# Never drop the day's stored/looked-up gross when splitting into pairs.
-		if attendance_pay:
+		# Keep stored pay when it still matches credited hours. Scale it when a
+		# missing lunch punch just dropped the day from 9 clock hours to 8 paid.
+		credited = sum(flt(part.get("working_hours")) for part in day_parts)
+		stored_hours = flt(base.get("working_hours"))
+		if attendance_pay and stored_hours and credited and abs(credited - stored_hours) >= 0.05:
+			scale = credited / stored_hours
+			_redistribute_day_pay(
+				day_parts,
+				flt(attendance_pay * scale, 2),
+				flt(attendance_net * scale, 2) if attendance_net else None,
+			)
+		elif attendance_pay:
 			_redistribute_day_pay(day_parts, attendance_pay, attendance_net)
 		expanded.extend(day_parts)
 
@@ -2166,6 +2197,35 @@ def _hours_comments_by_attendance(names: list[str]) -> dict[str, list[dict]]:
 	return by_name
 
 
+def _apply_assigned_schedules(employees: list) -> None:
+	names = [row.name for row in employees if row.name]
+	if not names:
+		return
+
+	today = getdate()
+	assigned = {}
+	for row in frappe.db.get_all(
+		"Shift Assignment",
+		filters={
+			"employee": ("in", names),
+			"docstatus": 1,
+			"status": "Active",
+			"start_date": ("<=", today),
+		},
+		fields=["employee", "shift_type", "start_date", "end_date"],
+		order_by="start_date desc",
+	):
+		if row.employee in assigned or not row.shift_type:
+			continue
+		if row.end_date and getdate(row.end_date) < today:
+			continue
+		assigned[row.employee] = row.shift_type
+
+	for row in employees:
+		if assigned.get(row.name):
+			row.default_shift = assigned[row.name]
+
+
 @frappe.whitelist()
 def get_hours_filter_options() -> dict:
 	frappe.has_permission("Attendance", "read", throw=True)
@@ -2176,12 +2236,22 @@ def get_hours_filter_options() -> dict:
 		frappe.throw(_("Insufficient Permission for {0}").format(_("Employee")), frappe.PermissionError)
 	employees = frappe.get_list(
 		"Employee",
-		fields=["name", "employee_name", "first_name", "last_name", "department", "designation", "user_id"],
+		fields=[
+			"name",
+			"employee_name",
+			"first_name",
+			"last_name",
+			"department",
+			"designation",
+			"user_id",
+			"default_shift",
+		],
 		filters={"status": "Active"},
 		order_by="employee_name asc",
 		limit=500,
 		ignore_permissions=not can_list_employees and is_staff_pro_hr_desk_user(),
 	)
+	_apply_assigned_schedules(employees)
 	departments = frappe.get_list(
 		"Department",
 		fields=["name"],
@@ -2263,9 +2333,7 @@ def _pay_period_bounds(anchor: date) -> tuple[date, date]:
 	return _week_bounds(anchor)
 
 
-@frappe.whitelist()
-def get_hours_date_presets() -> dict:
-	frappe.has_permission("Attendance", "read", throw=True)
+def _hours_date_presets() -> dict:
 	today = getdate()
 	this_week = _week_bounds(today)
 	last_week = _week_bounds(add_days(this_week[0], -1))
@@ -2279,6 +2347,12 @@ def get_hours_date_presets() -> dict:
 		"current_pay_period": [str(current_pay[0]), str(current_pay[1])],
 		"previous_pay_period": [str(previous_pay[0]), str(previous_pay[1])],
 	}
+
+
+@frappe.whitelist()
+def get_hours_date_presets() -> dict:
+	frappe.has_permission("Attendance", "read", throw=True)
+	return _hours_date_presets()
 
 
 def _as_employee_list(employee: str | None, employees: str | list | None) -> list[str]:

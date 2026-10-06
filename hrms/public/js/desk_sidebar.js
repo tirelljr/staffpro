@@ -553,6 +553,9 @@ body.staff-pro-has-topbar .body-sidebar-container {
 	overflow-y: auto !important;
 	padding: 0 2px 8px !important;
 }
+.body-sidebar:not([data-sp-sidebar="filesystem"]) .sidebar-item-container.sp-afs-nav {
+	display: none !important;
+}
 .body-sidebar-bottom,
 .body-sidebar .dropdown-navbar-user {
 	flex: 0 0 auto !important;
@@ -1610,6 +1613,13 @@ function style_sidebar_collapse_toggle() {
 
 function enhance_sidebar_menus() {
 	style_sidebar_collapse_toggle();
+	sync_sidebar_module_attr(frappe.app?.sidebar);
+	const currentSidebar = String(
+		frappe.app?.sidebar?.current_module || frappe.app?.sidebar?.sidebar_title || "",
+	).toLowerCase();
+	if (currentSidebar && currentSidebar !== "filesystem") {
+		clear_filesystem_sidebar_nav();
+	}
 	$(".body-sidebar .standard-sidebar-item").each(function () {
 		const $item = $(this);
 		if (is_hidden_sidebar_item($item)) {
@@ -2428,7 +2438,15 @@ function patch_sidebar_workspace_switch() {
 				this._staff_pro_pinned_sidebar = module;
 				staff_pro_remember_sidebar(module);
 			}
-			return originalSelectModule.call(this, module);
+			this._staff_pro_last_module = module;
+			this._staff_pro_last_module_at = Date.now();
+			if (String(module || "").toLowerCase() !== "filesystem") {
+				sync_sidebar_module_attr(this, module);
+				clear_filesystem_sidebar_nav();
+			}
+			const result = originalSelectModule.call(this, module);
+			sync_sidebar_module_attr(this, module);
+			return result;
 		};
 		if (Sidebar.prototype.select_module) {
 			Sidebar.prototype.select_module = patched;
@@ -3274,6 +3292,36 @@ function remove_td4_sidebar_items() {
 	});
 }
 
+function clear_filesystem_sidebar_nav() {
+	document.querySelectorAll(".body-sidebar .sidebar-item-container.sp-afs-nav").forEach((el) => el.remove());
+	document.querySelectorAll(".body-sidebar .sidebar-items[data-sp-afs-nav]").forEach((el) => {
+		el.removeAttribute("data-sp-afs-nav");
+	});
+	if (window.hrms?.agent_filesystem?.unmount_sidebar) {
+		window.hrms.agent_filesystem.unmount_sidebar();
+	}
+}
+
+function sync_sidebar_module_attr(sidebar, moduleName) {
+	const name = String(
+		moduleName ||
+			sidebar?.current_module ||
+			sidebar?.sidebar_title ||
+			frappe.app?.sidebar?.current_module ||
+			"",
+	).toLowerCase();
+	document.querySelectorAll(".body-sidebar").forEach((el) => {
+		if (name) el.setAttribute("data-sp-sidebar", name);
+		else el.removeAttribute("data-sp-sidebar");
+	});
+}
+
+function user_just_left_filesystem(sidebar) {
+	const last = String(sidebar?._staff_pro_last_module || "").toLowerCase();
+	const at = sidebar?._staff_pro_last_module_at || 0;
+	return Boolean(last && last !== "filesystem" && Date.now() - at < 1500);
+}
+
 function staff_pro_can_see_td4() {
 	const access = frappe.boot?.staff_pro_access;
 	if (!access || !("see_td4_forms" in access)) return true;
@@ -3295,13 +3343,22 @@ function pin_td4_forms_under_filesystem(attempt) {
 
 	if (!onFilesystemSidebar) {
 		remove_td4_sidebar_items();
-		if ((onFilesystemPage || onTd4) && sidebar && typeof sidebar.select_module === "function" && tries < 5) {
+		clear_filesystem_sidebar_nav();
+		sync_sidebar_module_attr(sidebar);
+		if (
+			(onFilesystemPage || onTd4) &&
+			!user_just_left_filesystem(sidebar) &&
+			sidebar &&
+			typeof sidebar.select_module === "function" &&
+			tries < 5
+		) {
 			sidebar.select_module("Filesystem");
 			setTimeout(() => pin_td4_forms_under_filesystem(tries + 1), 60);
 		}
 		return;
 	}
 
+	sync_sidebar_module_attr(sidebar, "Filesystem");
 	const items = document.querySelector(".body-sidebar .sidebar-items");
 	if (!items) return;
 	let anchor = items.querySelector('a.item-anchor[href*="td4-form"]');

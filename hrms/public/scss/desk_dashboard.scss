@@ -4025,6 +4025,20 @@ body.staff-pro-alive .sp-hours__field .awesomplete mark {
 	opacity: 0.55;
 }
 
+.sp-edit-entry-dialog .frappe-control[data-fieldname="times_html"] .clearfix,
+.sp-edit-entry-dialog .frappe-control[data-fieldname="times_html"] .help-box,
+.sp-edit-entry-dialog .frappe-control[data-fieldname="times_html"] label.control-label {
+	display: none;
+}
+
+.sp-edit-entry-dialog .sp-entry__times {
+	display: grid;
+	grid-template-columns: minmax(180px, 240px) minmax(180px, 240px);
+	justify-content: start;
+	gap: 16px;
+	margin: 0 0 8px;
+}
+
 .sp-entry__check {
 	display: inline-flex;
 	align-items: center;

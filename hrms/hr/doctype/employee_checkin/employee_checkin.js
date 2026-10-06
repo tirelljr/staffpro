@@ -2,7 +2,16 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on("Employee Checkin", {
+	onload(frm) {
+		if (hrms.time?.leave_checkin_desk) {
+			hrms.time.leave_checkin_desk(frm);
+		}
+	},
 	refresh: async (frm) => {
+		if (hrms.time?.leave_checkin_desk) {
+			hrms.time.leave_checkin_desk(frm);
+			return;
+		}
 		if (frm.doc.offshift) {
 			frm.dashboard.clear_headline();
 			frm.dashboard.set_headline(
