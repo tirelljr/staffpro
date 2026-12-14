@@ -25,6 +25,12 @@ body {
 }
 
 /* —— Workspace dock (icon + label rail) —— */
+#desk-dock > .dock-utilities,
+.dock > .dock-utilities,
+.workspace-dock > .dock-utilities {
+	display: none !important;
+}
+
 .workspace-dock,
 .dock {
 	align-self: stretch;

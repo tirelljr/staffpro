@@ -41,6 +41,12 @@ html, body {
 #desk-dock {
 	overflow: visible !important;
 }
+/* Frappe's dock tray (Search, Notifications, Flow, Background Tasks) is not part of Staff Pro. */
+#desk-dock > .dock-utilities,
+.dock > .dock-utilities,
+.workspace-dock > .dock-utilities {
+	display: none !important;
+}
 .workspace-dock:not(.hidden),
 .dock:not(.hidden) {
 	display: flex !important;
@@ -1336,7 +1342,7 @@ function is_hidden_sidebar_item($item) {
 	const hiddenLabels = maps.hidden_labels || [];
 	const hiddenLinks = maps.hidden_links || [];
 	const label = sidebar_item_label($item);
-	if (/^(search|notification|notifications|background tasks)$/i.test(label)) {
+	if (/^(search|notification|notifications|flow|background tasks)$/i.test(label)) {
 		return true;
 	}
 	const href = ($item.find(".item-anchor").attr("href") || "").trim();
@@ -2691,6 +2697,17 @@ function label_workspace_dock() {
 	});
 }
 
+function hide_dock_utilities() {
+	const Dock = staff_pro_dock_class();
+	if (Dock?.prototype && !Dock.prototype._staff_pro_no_utilities) {
+		Dock.prototype._staff_pro_no_utilities = true;
+		Dock.prototype.render_utilities = function () {
+			this.$dock?.find(".dock-utilities").remove();
+		};
+	}
+	$("#desk-dock > .dock-utilities, .dock > .dock-utilities, .workspace-dock > .dock-utilities").remove();
+}
+
 function remove_sidebar_search() {
 	$(".body-sidebar .staff-pro-sidebar-search").remove();
 	$(".body-sidebar .standard-items-band").remove();
@@ -2698,6 +2715,7 @@ function remove_sidebar_search() {
 		.closest(".sidebar-item-container, .standard-sidebar-item")
 		.addBack()
 		.remove();
+	hide_dock_utilities();
 }
 
 function patch_standard_items_band() {
@@ -2808,6 +2826,7 @@ function patch_workspace_dock() {
 	patch_sidebar_workspace_switch();
 	patch_sidebar_expand_guard();
 	patch_standard_items_band();
+	hide_dock_utilities();
 	pin_staff_pro_dock();
 
 	const Dock = staff_pro_dock_class();
