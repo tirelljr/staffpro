@@ -157,6 +157,8 @@ create_or_migrate_site() {
 	# Drop leftover DDL outside Frappe first. Sync dies with ImplicitCommitError
 	# if Expense Claim.vehicle_log is still present (progress bar freezes ~60%).
 	"$BENCH/env/bin/python" "$BENCH/apps/hrms/deploy/drop_blocked_columns.py" "$SITE_NAME" || true
+	# Employee.user_id is a username, so ERPNext's user_id.email patch cannot run.
+	"$BENCH/env/bin/python" "$BENCH/apps/hrms/deploy/skip_user_email_patch.py" "$SITE_NAME"
 	bench --site "$SITE_NAME" migrate
 	bench --site "$SITE_NAME" clear-cache || true
 	echo "$build_id" > "$stamp"
