@@ -99,9 +99,16 @@ def _assert_can_access_employee(employee: str) -> None:
 	frappe.throw(_("You can only open your own files."), frappe.PermissionError)
 
 
-def _can_delete(employee: str, uploaded_by: str | None) -> bool:
+def _is_generated_document(notes: str | None) -> bool:
+	text = cstr(notes).strip()
+	return text.startswith(("Paystub ", "Job letter ", "Approved job letter"))
+
+
+def _can_delete(employee: str, uploaded_by: str | None, notes: str | None = None, category: str | None = None) -> bool:
 	if is_hr_user():
 		return True
+	if category == "Paystubs" or _is_generated_document(notes):
+		return False
 	return get_session_employee() == employee and uploaded_by == frappe.session.user
 
 
@@ -165,6 +172,14 @@ def _decode_upload(filename: str, content: str) -> bytes:
 	return decoded
 
 
+def _salary_slip_from_notes(notes: str | None) -> str:
+	text = cstr(notes).strip()
+	prefix = "Paystub "
+	if text.startswith(prefix):
+		return text[len(prefix) :].strip()
+	return ""
+
+
 def _file_format(file_name: str) -> str:
 	base = cstr(file_name).rsplit("/", 1)[-1]
 	if "." not in base:
@@ -179,6 +194,7 @@ def _file_row(row) -> dict:
 		uploaded_by_name = frappe.db.get_value("User", uploaded_by, "full_name") or uploaded_by
 	file_url = row.file or ""
 	file_name = row.file_name or (file_url.rsplit("/", 1)[-1] if file_url else "")
+	notes = row.notes or ""
 	return {
 		"name": row.name,
 		"employee": row.employee,
@@ -188,12 +204,13 @@ def _file_row(row) -> dict:
 		"file_format": _file_format(file_name),
 		"file": file_url,
 		"file_url": file_url,
-		"notes": row.notes or "",
+		"notes": notes,
 		"uploaded_by": uploaded_by or "",
 		"uploaded_by_name": uploaded_by_name,
 		"uploaded_on": cstr(row.uploaded_on) if row.uploaded_on else "",
 		"hr_request": row.get("hr_request") or "",
-		"can_delete": _can_delete(row.employee, uploaded_by),
+		"salary_slip": _salary_slip_from_notes(notes),
+		"can_delete": _can_delete(row.employee, uploaded_by, notes, row.category),
 	}
 
 
@@ -355,6 +372,8 @@ def upload_file(
 		frappe.throw(_("A file is required."))
 	if not frappe.db.exists("Document Category", category):
 		frappe.throw(_("Category {0} was not found.").format(category))
+	if category == "Paystubs" and not is_hr_user() and not getattr(frappe.flags, "filing_paystub", False):
+		frappe.throw(_("Paystubs are issued from payroll."))
 
 	_assert_can_access_employee(employee)
 	assert_can_store(employee)
@@ -412,10 +431,100 @@ def delete_file(name: str) -> dict:
 		frappe.throw(_("File {0} was not found.").format(name or ""))
 	doc = frappe.get_doc("Agent Document", name)
 	_assert_can_access_employee(doc.employee)
-	if not _can_delete(doc.employee, doc.uploaded_by):
+	if not _can_delete(doc.employee, doc.uploaded_by, doc.notes, doc.category):
 		frappe.throw(_("You can only delete files you uploaded."), frappe.PermissionError)
 	frappe.delete_doc("Agent Document", doc.name, ignore_permissions=True, force=True)
 	return {"name": name, "deleted": True}
+
+
+def _portal_file(**kwargs) -> dict:
+	row = {
+		"name": "",
+		"employee": "",
+		"employee_name": "",
+		"category": "",
+		"file_name": "",
+		"file_format": "PDF",
+		"file": "",
+		"file_url": "",
+		"notes": "",
+		"uploaded_by": "",
+		"uploaded_by_name": "",
+		"uploaded_on": "",
+		"hr_request": "",
+		"salary_slip": "",
+		"can_delete": False,
+	}
+	row.update(kwargs)
+	return row
+
+
+def _add_paystub_copies(employee: str, employee_name: str, grouped: dict[str, list]) -> None:
+	"""Show each submitted paystub even when payroll has not stored the PDF yet."""
+	if "Paystubs" not in grouped or not frappe.db.table_exists("Salary Slip"):
+		return
+	from hrms.payroll.paystub import paystub_filename, paystub_note
+
+	seen = {row.get("salary_slip") for row in grouped["Paystubs"] if row.get("salary_slip")}
+	slips = frappe.get_all(
+		"Salary Slip",
+		filters={"employee": employee, "docstatus": 1},
+		fields=["name", "employee_name", "start_date", "end_date"],
+		order_by="end_date desc",
+		limit_page_length=0,
+		ignore_permissions=True,
+	)
+	for slip in slips:
+		if slip.name in seen:
+			continue
+		name = slip.employee_name or employee_name
+		grouped["Paystubs"].append(
+			_portal_file(
+				name=slip.name,
+				employee=employee,
+				employee_name=name,
+				category="Paystubs",
+				file_name=paystub_filename(name, slip.start_date, slip.end_date),
+				notes=paystub_note(slip.name),
+				uploaded_on=cstr(slip.end_date),
+				salary_slip=slip.name,
+			)
+		)
+
+
+def _add_job_letter_copies(employee: str, employee_name: str, grouped: dict[str, list]) -> None:
+	"""Show a requested job letter in Documents as soon as the request exists."""
+	if "Job Letter" not in grouped or not frappe.db.table_exists("HR Request"):
+		return
+	linked = {row.get("hr_request") for row in grouped["Job Letter"] if row.get("hr_request")}
+	letters = frappe.get_all(
+		"HR Request",
+		filters={
+			"employee": employee,
+			"request_type": "Job Letter",
+			"status": ["not in", ["Cancelled", "Rejected"]],
+		},
+		fields=["name", "employee_name", "creation"],
+		order_by="creation desc",
+		limit_page_length=0,
+		ignore_permissions=True,
+	)
+	for letter in letters:
+		if letter.name in linked:
+			continue
+		who = frappe.scrub(letter.employee_name or employee_name or employee).replace("_", " ").title()
+		grouped["Job Letter"].append(
+			_portal_file(
+				name=letter.name,
+				employee=employee,
+				employee_name=letter.employee_name or employee_name,
+				category="Job Letter",
+				file_name=f"Employment Verification - {who}.pdf",
+				notes=f"Job letter {letter.name}",
+				uploaded_on=cstr(letter.creation),
+				hr_request=letter.name,
+			)
+		)
 
 
 @frappe.whitelist()
@@ -429,8 +538,13 @@ def get_my_filesystem() -> dict:
 	grouped: dict[str, list] = {row["name"]: [] for row in categories}
 	for file_row in list_files(employee):
 		grouped.setdefault(file_row["category"], []).append(file_row)
+	_add_paystub_copies(employee, employee_name or employee, grouped)
+	_add_job_letter_copies(employee, employee_name or employee, grouped)
 	for row in categories:
-		row["files"] = grouped.get(row["name"], [])
+		files = grouped.get(row["name"], [])
+		files.sort(key=lambda item: item.get("uploaded_on") or "", reverse=True)
+		row["files"] = files
+		row["file_count"] = len(files)
 	return {
 		"employee": employee,
 		"employee_name": employee_name or employee,

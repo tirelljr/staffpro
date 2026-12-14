@@ -14,7 +14,6 @@ from frappe.utils import flt
 from frappe.utils.csvutils import to_csv
 from frappe.utils.pdf import get_pdf
 
-PRINT_FORMAT = "Salary Slip Standard"
 FILE_STEM = "Salary_Slips"
 
 
@@ -27,9 +26,9 @@ def download_csv(doctype: str, names: str | list | None = None) -> None:
 
 @frappe.whitelist()
 def download_pdf(doctype: str, names: str | list | None = None) -> None:
-	"""Download selected salary slips as one branded PDF."""
+	"""Download selected salary slips as the same paystub PDF used on Paystubs."""
 	slips = _load_slips(doctype, names)
-	_respond_file(_download_filename(slips, "pdf"), get_pdf(_render_pdf_html(slips)))
+	_respond_file(_pdf_filename(slips), get_pdf(_render_pdf_html(slips)), file_type="pdf")
 
 
 @frappe.whitelist()
@@ -50,17 +49,31 @@ def download_zip(doctype: str, names: str | list | None = None) -> None:
 
 
 def _render_pdf_html(slips: list) -> str:
-	print_format = _print_format()
-	return "".join(
-		frappe.get_print(
-			"Salary Slip",
-			slip.name,
-			print_format=print_format,
-			doc=slip,
-			no_letterhead=True,
-		)
-		for slip in slips
-	)
+	"""Same Staff Pro statement as the Paystubs download, one page per slip."""
+	from hrms.payroll.paystub import build_paystub, render_paystub_html
+
+	documents = [render_paystub_html(build_paystub(slip)) for slip in slips]
+	if len(documents) == 1:
+		return documents[0]
+	return _join_paystub_documents(documents)
+
+
+def _join_paystub_documents(documents: list[str]) -> str:
+	head, _, _rest = documents[0].partition("<body>")
+	head = head.replace("</style>", ".sheet + .sheet { page-break-before: always; }\n</style>", 1)
+	sheets = []
+	for document in documents:
+		sheets.append(document.split("<body>", 1)[1].split("</body>", 1)[0])
+	return f"{head}<body>{''.join(sheets)}</body></html>"
+
+
+def _pdf_filename(slips: list) -> str:
+	if len(slips) == 1:
+		from hrms.payroll.paystub import paystub_filename
+
+		slip = slips[0]
+		return paystub_filename(slip.employee_name, slip.start_date, slip.end_date)
+	return f"{FILE_STEM}.pdf"
 
 
 def _load_slips(doctype: str, names: str | list | None) -> list:
@@ -154,12 +167,6 @@ def _slip_row(slip, line_type, component, amount) -> list:
 		flt(slip.net_pay),
 		slip.currency or "",
 	]
-
-
-def _print_format() -> str:
-	if frappe.db.exists("Print Format", PRINT_FORMAT):
-		return PRINT_FORMAT
-	return frappe.get_meta("Salary Slip").default_print_format or "Standard"
 
 
 def _download_filename(slips: list, extension: str) -> str:

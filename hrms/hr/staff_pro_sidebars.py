@@ -40,6 +40,8 @@ REMOVED_SIDEBAR_LABELS = frozenset(
 		"Leave Policy",
 		"Leave Block List",
 		"Error Log",
+		"Team Groups",
+		"Employee Group",
 	}
 )
 REMOVED_SIDEBAR_LINKS = frozenset(
@@ -62,6 +64,7 @@ REMOVED_SIDEBAR_LINKS = frozenset(
 		"Leave Policy",
 		"Leave Block List",
 		"Error Log",
+		"Employee Group",
 	}
 )
 
@@ -91,7 +94,7 @@ SIDEBAR_SOURCES = (
 		"title": "People",
 		"module": "HR",
 		"header_icon": "user",
-		"dock_title": "People",
+		"dock_title": "Users",
 		"dock_icon": "user",
 	},
 	{
@@ -107,7 +110,7 @@ SIDEBAR_SOURCES = (
 		"title": "Pay",
 		"module": "HR",
 		"header_icon": "wallet",
-		"dock_title": "Payroll",
+		"dock_title": "Pay",
 		"dock_icon": "coins",
 	},
 	{

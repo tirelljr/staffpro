@@ -12,6 +12,7 @@ ROUTES = {
 	"attendance": (["List", "Attendance"], "Open Attendance"),
 	"hours": (["List", "Attendance"], "Open Hours"),
 	"who_is_in": (["in-out-today"], "Open Who Is In"),
+	"punch_audit": (["punch-audit"], "Open Punch Audit"),
 	"time_clock_adjustments": (["time-clock-adjustments"], "Open Time Clock Adjustments"),
 	"paid_time_off": (["paid-time-off"], "Open Paid Time Off"),
 	"overtime": (["List", "Overtime Slip"], "Open Overtime Slips"),
@@ -23,7 +24,7 @@ ROUTES = {
 
 @tool
 def navigate_to_staff_pro(destination: str) -> str:
-	"""Offer a button to open a Staff Pro area. Destinations: employees, attendance, hours, who_is_in, time_clock_adjustments, paid_time_off, overtime, payroll, agent_queries, floors."""
+	"""Offer a button to open a Staff Pro area. Destinations: employees, attendance, hours, who_is_in, punch_audit, time_clock_adjustments, paid_time_off, overtime, payroll, agent_queries, floors."""
 	key = destination.strip().lower().replace(" ", "_")
 	if key not in ROUTES:
 		key = "employees"

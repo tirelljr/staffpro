@@ -1435,6 +1435,8 @@ def _hours_list_fields() -> list[str]:
 		"shift",
 		"leave_type",
 		"docstatus",
+		"modified_by",
+		"owner",
 	]
 	meta = frappe.get_meta("Attendance")
 	for extra in (
@@ -1639,6 +1641,68 @@ def _decorate_hours_rows(rows: list) -> list:
 	return _attach_weekly_ss(decorated)
 
 
+def _pair_hours_entries(logs: list) -> dict:
+	"""Pair each added clock entry, even when a later entry sits inside an earlier one.
+
+	Entries are saved as an IN followed by its OUT. Pairing those in the order they
+	were created keeps a morning punch and an after-lunch punch as two rows. A live
+	clock stream (IN, OUT, IN, OUT) still pairs the same way.
+	"""
+	from hrms.payroll.daily_pay import _hours_between, _log_name, _log_time, _log_type
+
+	ordered = sorted(
+		[log for log in (logs or []) if _log_time(log)],
+		key=lambda row: (
+			str(getattr(row, "creation", None) or (row.get("creation") if isinstance(row, dict) else "") or ""),
+			_log_name(row) or "",
+		),
+	)
+	pairs: list[dict] = []
+	pending_in = None
+	for log in ordered:
+		log_type = _log_type(log)
+		when = _log_time(log)
+		if log_type == "IN":
+			if pending_in is None:
+				pending_in = log
+			continue
+		if log_type == "OUT" and pending_in is not None:
+			in_when = _log_time(pending_in)
+			pairs.append(
+				{
+					"in_time": in_when,
+					"out_time": when,
+					"hours": _hours_between(in_when, when),
+					"in_log": _log_name(pending_in),
+					"out_log": _log_name(log),
+					"open": False,
+				}
+			)
+			pending_in = None
+	if pending_in is not None:
+		pairs.append(
+			{
+				"in_time": _log_time(pending_in),
+				"out_time": None,
+				"hours": 0.0,
+				"in_log": _log_name(pending_in),
+				"out_log": None,
+				"open": True,
+			}
+		)
+	completed = [pair for pair in pairs if not pair["open"]]
+	pair_hours = flt(sum(flt(pair["hours"]) for pair in completed), 2)
+	ins = [row for row in ordered if _log_type(row) == "IN"]
+	outs = [row for row in ordered if _log_type(row) == "OUT"]
+	return {
+		"pairs": pairs,
+		"in_time": _log_time(ins[0]) if ins else None,
+		"out_time": None if any(pair["open"] for pair in pairs) else (_log_time(outs[-1]) if outs else None),
+		"pair_hours": pair_hours,
+		"working_hours": pair_hours,
+	}
+
+
 def _checkins_by_employee_date(rows: list) -> dict[tuple, list]:
 	"""Batch-load checkins keyed by (employee, attendance_date)."""
 	employees = list({row.employee for row in rows if row.employee})
@@ -1655,7 +1719,7 @@ def _checkins_by_employee_date(rows: list) -> dict[tuple, list]:
 			"employee": ["in", employees],
 			"time": ["between", [f"{min_day} 00:00:00", f"{add_days(max_day, 1)} 00:00:00"]],
 		},
-		fields=["name", "employee", "log_type", "time", "shift", "shift_start", "shift_end", "attendance"],
+		fields=["name", "employee", "log_type", "time", "shift", "shift_start", "shift_end", "attendance", "creation"],
 		order_by="time asc",
 	)
 	grouped: dict[tuple, list] = {}
@@ -1752,7 +1816,7 @@ def _expand_attendance_to_hour_rows(rows: list) -> list:
 			expanded.append(base)
 			continue
 
-		result = pair_checkin_logs(logs)
+		result = _pair_hours_entries(logs)
 		apply_single_pair_lunch(
 			result, logs, base.get("attendance_date"), base.get("shift"), employee=base.get("employee")
 		)
@@ -1792,22 +1856,48 @@ def _expand_attendance_to_hour_rows(rows: list) -> list:
 			)
 			day_parts.append(pair_row)
 
-		# Keep stored pay when it still matches credited hours. Scale it when a
-		# missing lunch punch just dropped the day from 9 clock hours to 8 paid.
-		credited = sum(flt(part.get("working_hours")) for part in day_parts)
-		stored_hours = flt(base.get("working_hours"))
-		if attendance_pay and stored_hours and credited and abs(credited - stored_hours) >= 0.05:
-			scale = credited / stored_hours
-			_redistribute_day_pay(
-				day_parts,
-				flt(attendance_pay * scale, 2),
-				flt(attendance_net * scale, 2) if attendance_net else None,
-			)
-		elif attendance_pay:
-			_redistribute_day_pay(day_parts, attendance_pay, attendance_net)
+		# Keep each clock at its own pay. Adjustment notes change the day's pay
+		# later, by the signed hours. Scaling by clock/stored used to add money
+		# when a deduction had lowered the stored hours.
+		if attendance_pay:
+			credited = sum(flt(part.get("working_hours")) for part in day_parts)
+			stored_hours = flt(base.get("working_hours"))
+			if not stored_hours or not credited or abs(credited - stored_hours) < 0.05:
+				_redistribute_day_pay(day_parts, attendance_pay, attendance_net)
 		expanded.extend(day_parts)
 
 	return expanded
+
+
+def _apply_adjustment_pay(rows: list) -> None:
+	"""Add or remove gross and net by the adjustment's hours at the day's rate."""
+	grouped: dict[str, list] = {}
+	for row in rows:
+		name = row.get("name")
+		if name:
+			grouped.setdefault(name, []).append(row)
+	for group in grouped.values():
+		adjustment = 0.0
+		rate = 0.0
+		for row in group:
+			if flt(row.get("adjustment_hours")):
+				adjustment = flt(row.get("adjustment_hours"))
+			rate = rate or flt(row.get("hour_rate"))
+		if not adjustment or not rate:
+			continue
+		clock = sum(flt(row.get("working_hours")) for row in group if row.get("kind") != "lunch")
+		current = sum(flt(row.get("daily_pay")) for row in group)
+		payable = flt(rate * (clock + adjustment), 2)
+		if abs(current - payable) < 0.05 or not clock:
+			continue
+		unit = current / clock
+		target = flt(unit * (clock + adjustment), 2)
+		delta = flt(target - current, 2)
+		if abs(delta) < 0.05:
+			continue
+		last = group[-1]
+		last["daily_pay"] = flt(flt(last.get("daily_pay")) + delta, 2)
+		last["net_daily_pay"] = flt(flt(last.get("net_daily_pay")) + delta, 2)
 
 
 def _redistribute_day_pay(parts: list, attendance_pay: float, attendance_net: float | None = None) -> None:
@@ -1996,6 +2086,7 @@ def get_hours_rows(
 	to_date: str | date | None = None,
 	employee: str | None = None,
 	department: str | None = None,
+	limit: int | str | None = 500,
 ) -> dict:
 	frappe.has_permission("Attendance", "read", throw=True)
 	if from_date and to_date:
@@ -2007,14 +2098,16 @@ def get_hours_rows(
 		fields=_hours_list_fields(),
 		filters=_hours_filters(from_date, to_date, employee, department),
 		order_by="attendance_date desc, employee_name asc",
-		limit=500,
+		limit=min(cint(limit) or 500, 5000),
 	)
+	_reprice_stale_adjustments(rows)
 	expanded = _expand_attendance_to_hour_rows(rows)
 	decorated = _decorate_hours_rows(expanded)
 	from hrms.hr.role_access import redact_hours_payload
 
 	_attach_hours_row_late(decorated)
 	_attach_hours_row_notes(decorated, [row.name for row in rows])
+	_apply_adjustment_pay(decorated)
 	return redact_hours_payload(
 		{
 			"rows": decorated,
@@ -2163,11 +2256,49 @@ def _attach_hours_row_notes(decorated: list, attendance_names: list[str]) -> Non
 		name = row.get("name")
 		if name and name not in seen and row.get("kind") != "lunch":
 			row["comments"] = comments.get(name, [])
+			row["adjustment_hours"] = _adjustment_hours_from_comments(row["comments"])
 			row["adjustment"] = adjustments.get(name)
+			job_label = _job_adjustment_label(row["comments"])
+			if job_label and not row.get("job"):
+				row["job"] = job_label
 			seen.add(name)
 		else:
 			row["comments"] = []
 			row["adjustment"] = None
+
+
+def _signed_adjustment_in_text(content: str) -> float | None:
+	"""Signed hours on one adjustment note, or None when the note is not an adjustment."""
+	import re
+
+	text = cstr(content)
+	if "Adjustment" not in text:
+		return None
+	match = re.search(r"([+-]\d+(?:\.\d+)?)", text)
+	if not match:
+		return None
+	return flt(match.group(1), 2)
+
+
+def _adjustment_hours_from_comments(comments: list) -> float:
+	"""Signed hours written on adjustment notes, so the day total follows the adjustment."""
+	total = 0.0
+	for comment in comments or []:
+		hours = _signed_adjustment_in_text(comment.get("content"))
+		if hours is not None:
+			total += hours
+	return flt(total, 2)
+
+
+def _job_adjustment_label(comments: list) -> str:
+	import re
+
+	for comment in comments or []:
+		content = cstr(comment.get("content"))
+		match = re.search(r"Job&Shift\s*[—\-]\s*([^:)]+)", content)
+		if match:
+			return match.group(1).strip()
+	return ""
 
 
 def _hours_comments_by_attendance(names: list[str]) -> dict[str, list[dict]]:
@@ -2180,13 +2311,14 @@ def _hours_comments_by_attendance(names: list[str]) -> dict[str, list[dict]]:
 			"reference_name": ["in", names],
 			"comment_type": "Comment",
 		},
-		fields=["reference_name", "content", "comment_by", "creation", "owner"],
+		fields=["name", "reference_name", "content", "comment_by", "creation", "owner"],
 		order_by="creation desc",
 	)
 	by_name: dict[str, list[dict]] = {}
 	for row in rows:
 		by_name.setdefault(row.reference_name, []).append(
 			{
+				"name": row.name,
 				"content": strip_html(row.content or "").strip(),
 				"comment_by": row.comment_by
 				or frappe.db.get_value("User", row.owner, "full_name")
@@ -2410,6 +2542,67 @@ def _adjustment_comment(
 	return f"{prefix}. {note}" if note else prefix
 
 
+def _reprice_stale_adjustments(rows: list) -> None:
+	"""Saved deductions used to leave daily pay at the pre-deduction amount."""
+	names = [row.get("name") for row in rows if row.get("name")]
+	if not names:
+		return
+	comments = frappe.get_all(
+		"Comment",
+		filters={
+			"reference_doctype": "Attendance",
+			"reference_name": ["in", names],
+			"comment_type": "Comment",
+		},
+		fields=["reference_name", "content"],
+		limit=5000,
+	)
+	adjusted = set()
+	for comment in comments:
+		if _signed_adjustment_in_text(strip_html(comment.content or "")) is not None:
+			adjusted.add(comment.reference_name)
+	if not adjusted:
+		return
+	for row in rows:
+		name = row.get("name")
+		if name not in adjusted:
+			continue
+		rate = flt(row.get("hour_rate"))
+		hours = flt(row.get("working_hours"))
+		pay = flt(row.get("daily_pay"))
+		if not rate or not hours:
+			continue
+		expected = flt(rate * hours, 2)
+		if abs(pay - expected) < 0.05:
+			continue
+		_sync_adjustment_payroll(name)
+		fresh = frappe.db.get_value(
+			"Attendance",
+			name,
+			["hour_rate", "daily_pay", "ss_deduction", "tax_deduction", "net_daily_pay"],
+			as_dict=True,
+		)
+		if fresh:
+			row.update(fresh)
+
+
+def _sync_adjustment_payroll(name: str) -> None:
+	"""Reprice the day from its payable hours so a deduction lowers gross and net."""
+	from hrms.payroll.daily_pay import allocate_week_deductions, refresh_attendance_payroll
+
+	if not name or not frappe.db.exists("Attendance", name):
+		return
+	doc = frappe.get_doc("Attendance", name)
+	refresh_attendance_payroll(doc)
+	values = {}
+	for field in ("hour_rate", "daily_pay", "ss_deduction", "tax_deduction", "net_daily_pay"):
+		if doc.meta.has_field(field):
+			values[field] = doc.get(field)
+	if values:
+		frappe.db.set_value("Attendance", name, values, update_modified=False)
+	allocate_week_deductions(doc.employee, doc.attendance_date)
+
+
 def _apply_hours_adjustment(
 	employee: str, attendance_date: date, hours: float, note: str, shift: str | None = None
 ) -> str:
@@ -2429,6 +2622,7 @@ def _apply_hours_adjustment(
 			values["shift"] = shift
 		frappe.db.set_value("Attendance", existing.name, values)
 		_add_hours_comment(existing.name, note)
+		_sync_adjustment_payroll(existing.name)
 		return existing.name
 
 	name = mark_attendance(employee, attendance_date, "Present")
@@ -2439,6 +2633,7 @@ def _apply_hours_adjustment(
 		values["shift"] = shift
 	frappe.db.set_value("Attendance", name, values)
 	_add_hours_comment(name, note)
+	_sync_adjustment_payroll(name)
 	return name
 
 
@@ -2466,6 +2661,33 @@ def add_hours_adjustment(
 	shift = job if job and frappe.db.exists("Shift Type", job) else None
 	created = [_apply_hours_adjustment(emp, attendance_date, hours, note, shift) for emp in emp_list]
 	return created[0] if len(created) == 1 else created
+
+
+@frappe.whitelist()
+def delete_hours_adjustment(name: str, comment: str) -> dict:
+	"""Remove one adjustment note and take its hours back off the day."""
+	frappe.has_permission("Attendance", "write", throw=True)
+	if not name or not comment:
+		frappe.throw(_("Adjustment is required."))
+	if not frappe.db.exists("Comment", comment):
+		frappe.throw(_("Adjustment is required."))
+
+	comment_doc = frappe.get_doc("Comment", comment)
+	if comment_doc.reference_doctype != "Attendance" or comment_doc.reference_name != name:
+		frappe.throw(_("Adjustment is required."))
+	hours = _signed_adjustment_in_text(strip_html(comment_doc.content or ""))
+	if hours is None:
+		frappe.throw(_("This note is not an hours adjustment."))
+
+	attendance = frappe.get_doc("Attendance", name)
+	attendance.check_permission("write")
+	new_hours = flt(attendance.working_hours) - hours
+	if new_hours < 0:
+		new_hours = 0
+	frappe.db.set_value("Attendance", name, "working_hours", flt(new_hours, 2))
+	frappe.delete_doc("Comment", comment, ignore_permissions=True, force=True)
+	_sync_adjustment_payroll(name)
+	return {"working_hours": flt(new_hours, 2)}
 
 
 @frappe.whitelist()

@@ -14,6 +14,7 @@ DEFAULT_DOCUMENT_CATEGORIES = (
 	("Writeups", "Performance writeups and disciplinary notes.", 5),
 	("Other", "Other agent documents.", 6),
 	("Tax Forms", "Signed TD4 and other tax forms.", 7),
+	("Paystubs", "Paystubs generated after each payroll run.", 8),
 )
 
 

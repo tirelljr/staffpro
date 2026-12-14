@@ -25,6 +25,7 @@ from hrms.hr.doctype.attendance.attendance import (
 	OverlappingShiftAttendanceError,
 	add_absence,
 	add_hours_adjustment,
+	delete_hours_adjustment,
 	add_hours_entries,
 	add_hours_entry,
 	approve_hours_entries,
@@ -587,6 +588,33 @@ class TestAttendance(HRMSTestSuite):
 		self.assertEqual(flt(frappe.db.get_value("Attendance", name, "working_hours")), 9.5)
 		add_hours_adjustment(employee, date, 0.5, direction="Deduction")
 		self.assertEqual(flt(frappe.db.get_value("Attendance", name, "working_hours")), 9.0)
+
+	def test_delete_hours_adjustment_reverses_that_note(self):
+		employee = make_employee("test_hours_adjustment_delete@example.com", company="_Test Company")
+		date = nowdate()
+		name = add_hours_entry(employee, date, "09:00:00", "17:00:00")
+		add_hours_adjustment(employee, date, 2, direction="Addition", adjust_type="1")
+		add_hours_adjustment(employee, date, 1, direction="Deduction", adjust_type="1")
+		self.assertEqual(flt(frappe.db.get_value("Attendance", name, "working_hours")), 9.0)
+
+		def commented_row():
+			payload = get_hours_rows(from_date=date, to_date=date, employee=employee)
+			return next(row for row in payload["rows"] if row.get("comments"))
+
+		row = commented_row()
+		self.assertEqual(flt(row["adjustment_hours"]), 1.0)
+		added = next(comment for comment in row["comments"] if "+2.00" in comment["content"])
+		self.assertTrue(added["name"])
+
+		result = delete_hours_adjustment(name, added["name"])
+		self.assertEqual(flt(result["working_hours"]), 7.0)
+		self.assertEqual(flt(frappe.db.get_value("Attendance", name, "working_hours")), 7.0)
+		self.assertFalse(frappe.db.exists("Comment", added["name"]))
+
+		remaining = commented_row()
+		self.assertEqual(flt(remaining["adjustment_hours"]), -1.0)
+		self.assertTrue(all("-1.00" in comment["content"] or "+2.00" not in comment["content"] for comment in remaining["comments"]))
+		self.assertEqual(len(remaining["comments"]), 1)
 
 	def test_add_absence_marks_absent_days(self):
 		employee = make_employee("test_hours_absence@example.com", company="_Test Company")

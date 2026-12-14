@@ -11,6 +11,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 EMPLOYEE_FIELD_LABELS = {
 	"ctc": "Agent Hourly",
 	"overtime_threshold_hours": "OT Threshold (Hours)",
+	"pays_income_tax": "Paying Tax",
 	"pan_number": "Tax Number",
 	"designation": "Role",
 	"grade": "Campaign",

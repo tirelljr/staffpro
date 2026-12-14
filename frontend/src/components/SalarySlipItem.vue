@@ -46,14 +46,11 @@ const props = defineProps({
 })
 
 const title = computed(() => {
-	if (dayjs(props.doc.start_date).isSame(props.doc.end_date, "month")) {
-		// monthly salary
-		return dayjs(props.doc.start_date).format("MMM YYYY")
-	} else {
-		// quarterly, bimonthly, etc
-		return `${dayjs(props.doc.start_date).format("MMM YYYY")} - ${dayjs(
-			props.doc.end_date
-		).format("MMM YYYY")}`
-	}
+	const start = dayjs(props.doc?.start_date)
+	const end = dayjs(props.doc?.end_date)
+	if (!start.isValid()) return props.doc?.name || ""
+	if (!end.isValid() || start.isSame(end, "day")) return start.format("MMM D, YYYY")
+	if (start.isSame(end, "year")) return `${start.format("MMM D")} – ${end.format("MMM D, YYYY")}`
+	return `${start.format("MMM D, YYYY")} – ${end.format("MMM D, YYYY")}`
 })
 </script>

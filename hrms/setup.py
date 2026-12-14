@@ -352,6 +352,17 @@ def get_custom_fields():
 				"non_negative": 1,
 			},
 			{
+				"default": "Yes",
+				"description": _(
+					"Yes withholds income tax when pay is over the tax threshold. No sets income tax to zero."
+				),
+				"fieldname": "pays_income_tax",
+				"fieldtype": "Select",
+				"insert_after": "overtime_threshold_hours",
+				"label": _("Paying Tax"),
+				"options": "Yes\nNo",
+			},
+			{
 				"fieldname": "employment_type",
 				"fieldtype": "Link",
 				"ignore_user_permissions": 1,
@@ -359,6 +370,22 @@ def get_custom_fields():
 				"options": "Employment Type",
 				"insert_after": "department",
 				"in_list_view": 1,
+			},
+			{
+				"description": _("Manager of this person's department."),
+				"fieldname": "is_manager",
+				"fieldtype": "Check",
+				"insert_after": "designation",
+				"label": _("Is Manager"),
+			},
+			{
+				"depends_on": "eval:doc.is_manager",
+				"description": _("Also a manager of these departments."),
+				"fieldname": "managed_departments",
+				"fieldtype": "Table MultiSelect",
+				"insert_after": "is_manager",
+				"label": _("Other Departments"),
+				"options": "Managed Department",
 			},
 			{
 				"fieldname": "job_applicant",

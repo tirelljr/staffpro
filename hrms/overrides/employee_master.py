@@ -14,6 +14,9 @@ from erpnext.setup.doctype.employee.employee import Employee
 class EmployeeMaster(Employee):
 	def validate(self):
 		apply_default_approvers(self)
+		from hrms.hr.department_managers import prepare_manager_departments
+
+		prepare_manager_departments(self)
 		super().validate()
 		from hrms.hr.floor_workers import apply_employee_floor_worker_rules
 		from hrms.hr.staff_pro_roles import apply_internal_staff_billing_rules
@@ -525,12 +528,70 @@ def _create_user_for_employee(employee, login: str) -> str:
 	)
 	user.flags.ignore_permissions = True
 	user.insert()
+	if employee.name and frappe.db.exists("Employee", employee.name):
+		# Link the agent before portal roles are saved, so the user save can see the employee.
+		frappe.db.set_value("Employee", employee.name, "user_id", user.name, update_modified=False)
 	roles = ["Employee"]
 	if frappe.db.exists("Role", "Employee Self Service"):
 		roles.append("Employee Self Service")
 	user.add_roles(*roles)
 	frappe.db.set_value("User", user.name, "user_type", "Website User", update_modified=False)
 	return user.name
+
+
+def keep_employee_roles(doc, method=None, ignore_emp_check=False):
+	"""Leave portal roles on the user. This desk does not warn about employee mapping."""
+	return
+
+
+def _install_employee_role_override() -> None:
+	"""ERPNext registers the same check. Point that function here so it stays quiet."""
+	try:
+		import erpnext.setup.doctype.employee.employee as employee_controller
+	except Exception:
+		return
+	employee_controller.validate_employee_role = keep_employee_roles
+
+
+_install_employee_role_override()
+
+
+PORTAL_ROLES = ("Employee", "Employee Self Service")
+
+
+def restore_mapped_agent_roles() -> int:
+	"""Give mapped agents their portal roles back after the mapping warning removed them."""
+	if not frappe.db.table_exists("Employee") or not frappe.db.table_exists("User"):
+		return 0
+	restored = 0
+	users = frappe.get_all(
+		"Employee",
+		filters={"user_id": ("is", "set"), "status": "Active"},
+		pluck="user_id",
+	)
+	for user in dict.fromkeys(users):
+		if grant_portal_roles(user):
+			restored += 1
+	return restored
+
+
+def grant_portal_roles(user: str) -> bool:
+	if not user or user in {"Guest", "Administrator"} or not frappe.db.exists("User", user):
+		return False
+	if frappe.db.get_value("User", user, "user_type") != "Website User":
+		return False
+	missing = [
+		role
+		for role in PORTAL_ROLES
+		if frappe.db.exists("Role", role)
+		and not frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": role})
+	]
+	if not missing:
+		return False
+	doc = frappe.get_doc("User", user)
+	doc.flags.ignore_permissions = True
+	doc.add_roles(*missing)
+	return True
 
 
 def _apply_username_to_user(user_name: str, login: str) -> str:

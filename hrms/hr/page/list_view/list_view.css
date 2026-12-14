@@ -1,0 +1,454 @@
+.sp-listview-page > .page-head {
+	display: none;
+}
+
+.sp-listview .sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	border: 0;
+}
+
+.sp-listview-section {
+	padding: 0;
+	background: #f3f3f3;
+}
+
+.sp-listview {
+	color: #333;
+	font-size: 13px;
+	background: #f3f3f3;
+}
+
+.sp-listview__toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	padding: 10px 12px 8px;
+	background: #f7f7f7;
+}
+
+.sp-listview__select,
+.sp-listview__date input,
+.sp-listview__quick-btn {
+	height: 30px;
+	padding: 0 8px;
+	border: 1px solid #cfcfcf;
+	border-radius: 2px;
+	background: #fff;
+	color: #333;
+	font: inherit;
+}
+
+.sp-listview__select {
+	max-width: 190px;
+}
+
+.sp-listview__date input {
+	width: 138px;
+}
+
+.sp-listview__quick {
+	position: relative;
+}
+
+.sp-listview__quick-btn {
+	min-width: 112px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sp-listview__quick-menu {
+	position: absolute;
+	top: calc(100% + 2px);
+	left: 0;
+	z-index: 30;
+	min-width: 190px;
+	padding: 4px 0;
+	border: 1px solid #d0d0d0;
+	background: #fff;
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+
+.sp-listview__quick-menu[hidden] {
+	display: none;
+}
+
+.sp-listview__quick-menu button {
+	display: block;
+	width: 100%;
+	padding: 6px 12px;
+	border: 0;
+	background: transparent;
+	color: #333;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sp-listview__quick-menu button:hover,
+.sp-listview__quick-menu button.is-selected {
+	background: #e7f3fb;
+}
+
+.sp-listview__quick-menu hr {
+	margin: 4px 0;
+	border: 0;
+	border-top: 1px solid #e5e5e5;
+}
+
+.sp-listview__group {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	color: #333;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.sp-listview__totals {
+	margin-left: auto;
+	color: #444;
+	white-space: nowrap;
+}
+
+.sp-listview__totals span + span {
+	margin-left: 16px;
+}
+
+.sp-listview__body {
+	display: flex;
+	align-items: flex-start;
+	gap: 0;
+	padding: 0 8px 24px;
+}
+
+.sp-listview__people {
+	flex: 0 0 228px;
+	width: 228px;
+	margin-right: 8px;
+	background: #fff;
+	border: 1px solid #e5e5e5;
+}
+
+.sp-listview__search {
+	display: flex;
+	margin: 8px;
+	border: 1px solid #ccc;
+	background: #fff;
+}
+
+.sp-listview__search input {
+	flex: 1;
+	min-width: 0;
+	height: 30px;
+	padding: 0 8px;
+	border: 0;
+	font: inherit;
+	outline: none;
+}
+
+.sp-listview__search button {
+	width: 32px;
+	border: 0;
+	border-left: 1px solid #e5e5e5;
+	background: #fff;
+	color: #666;
+	cursor: pointer;
+}
+
+.sp-listview__people-list {
+	max-height: calc(100vh - 210px);
+	overflow: auto;
+}
+
+.sp-listview__person {
+	display: flex;
+	align-items: center;
+	width: 100%;
+	min-height: 28px;
+	padding: 0;
+	border: 0;
+	border-bottom: 1px solid #f2f2f2;
+	background: #fff;
+	text-align: left;
+	cursor: pointer;
+}
+
+.sp-listview__person:hover {
+	background: #f7fbfe;
+}
+
+.sp-listview__person.is-selected,
+.sp-listview__person.is-selected:hover {
+	background: #c5e8f7;
+}
+
+.sp-listview__index {
+	flex: 0 0 36px;
+	padding: 4px 0 4px 8px;
+	color: #777;
+}
+
+.sp-listview__person-name {
+	padding: 4px 8px 4px 4px;
+	color: #1a73b8;
+}
+
+.sp-listview__empty-people {
+	padding: 12px 10px;
+	color: #777;
+}
+
+.sp-listview__main {
+	flex: 1;
+	min-width: 0;
+	background: #fff;
+	border: 1px solid #e3e3e3;
+}
+
+.sp-listview__head {
+	display: grid;
+	grid-template-columns: minmax(12px, 1fr) auto minmax(12px, 1fr);
+	align-items: center;
+	gap: 8px;
+	min-height: 46px;
+	padding: 6px 8px;
+	background: #d5d5d5;
+}
+
+.sp-listview__title {
+	grid-column: 2;
+	margin: 0;
+	color: #222;
+	font-size: 22px;
+	font-weight: 600;
+	line-height: 1.2;
+	text-align: center;
+}
+
+.sp-listview__actions {
+	grid-column: 3;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.sp-listview__btn {
+	height: 28px;
+	padding: 0 10px;
+	border: 1px solid #449d44;
+	border-radius: 3px;
+	background: #5cb85c;
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.sp-listview__btn:hover {
+	background: #4cae4c;
+	border-color: #3d8b3d;
+}
+
+.sp-listview__table-wrap {
+	overflow: auto;
+}
+
+.sp-listview__table {
+	width: 100%;
+	border-collapse: collapse;
+	background: #fff;
+}
+
+.sp-listview__table th,
+.sp-listview__table td {
+	padding: 7px 8px;
+	border-bottom: 1px solid #ececec;
+	text-align: left;
+	vertical-align: middle;
+	white-space: nowrap;
+}
+
+.sp-listview__table th {
+	background: #e6e6e6;
+	color: #222;
+	font-weight: 700;
+}
+
+.sp-listview__sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.sp-listview__sort-icon {
+	display: inline-flex;
+	color: #555;
+}
+
+.sp-listview__check-col {
+	width: 34px;
+	text-align: center;
+}
+
+.sp-listview__day-col {
+	width: 44px;
+	background: #c5def0;
+	color: #222;
+	font-weight: 700;
+	text-align: center;
+	vertical-align: middle;
+}
+
+.sp-listview__row.is-alt td:not(.sp-listview__day-col) {
+	background: #fafafa;
+}
+
+.sp-listview__row td {
+	border-bottom: 1px solid #ececec;
+}
+
+.sp-listview__week-total td {
+	padding: 8px 10px;
+	background: #c5def0;
+	border-top: 2px solid #a8cce8;
+	border-bottom: 2px solid #a8cce8;
+	color: #1a3d5c;
+	font-size: 14px;
+	font-weight: 700;
+	text-align: center;
+}
+
+.sp-listview__manager {
+	color: #3c763d;
+	font-weight: 600;
+	text-transform: uppercase;
+	white-space: normal;
+}
+
+.sp-listview__actions-cell {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.sp-listview__link {
+	padding: 0 3px;
+	border: 0;
+	background: transparent;
+	color: #1a73b8;
+	font: inherit;
+	cursor: pointer;
+}
+
+.sp-listview__link:hover {
+	text-decoration: underline;
+}
+
+.sp-listview__note td {
+	background: #dff0d8;
+	color: #3c763d;
+	border-top: 1px solid #d0e9c6;
+	border-bottom: 1px solid #d0e9c6;
+	white-space: normal;
+}
+
+.sp-listview__note-x {
+	float: right;
+	margin-left: 12px;
+	padding: 0 4px;
+	border: 0;
+	background: transparent;
+	color: #3c763d;
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.sp-listview__group-row td {
+	background: #f3f3f3;
+	color: #333;
+	font-weight: 700;
+}
+
+.sp-listview__group-hours {
+	float: right;
+	font-weight: 600;
+}
+
+.sp-listview__message {
+	padding: 28px 12px;
+	color: #777;
+	text-align: center;
+}
+
+.sp-listview .sp-tca-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin: 4px 0;
+}
+
+.sp-hours-import p {
+	margin: 0 0 10px;
+}
+
+.sp-hours-import__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.sp-hours-import__columns {
+	margin: 0;
+	padding-left: 18px;
+}
+
+@media (max-width: 1100px) {
+	.sp-listview__totals {
+		margin-left: 0;
+		white-space: normal;
+	}
+
+	.sp-listview__body {
+		flex-direction: column;
+	}
+
+	.sp-listview__people {
+		width: 100%;
+		margin: 0 0 8px;
+	}
+
+	.sp-listview__people-list {
+		max-height: 240px;
+	}
+
+	.sp-listview__head {
+		grid-template-columns: 1fr;
+	}
+
+	.sp-listview__title,
+	.sp-listview__actions {
+		grid-column: 1;
+		justify-content: flex-start;
+		text-align: left;
+	}
+}

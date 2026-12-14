@@ -22,6 +22,7 @@ const ICONS = {
 	org: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M12 9v3m0 0H6v3m6-3h6v3"/></svg>`,
 	chart: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5"/><path d="M4 19h16"/><rect x="7" y="11" width="3" height="8" rx="1"/><rect x="12" y="7" width="3" height="12" rx="1"/><rect x="17" y="13" width="3" height="6" rx="1"/></svg>`,
 	file: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>`,
+	list: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg>`,
 	inbox: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
 	search: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>`,
 	sliders: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg>`,
@@ -29,6 +30,7 @@ const ICONS = {
 	arrowDown: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 10 6 6 6-6"/></svg>`,
 	arrowUpRight: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>`,
 	info: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></svg>`,
+	mapPin: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.2"/></svg>`,
 	sortDesc: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.2c.4 0 .7.3.7.7v7.1l1.3-1.3.9.9-2.4 2.4c-.3.3-.7.3-1 0L1.3 9.6l.9-.9 1.3 1.3V2.9c0-.4.3-.7.7-.7z"/><rect x="8.2" y="2.8" width="6.4" height="1.45" rx=".45"/><rect x="8.2" y="5.7" width="4.9" height="1.45" rx=".45"/><rect x="8.2" y="8.6" width="3.4" height="1.45" rx=".45"/><rect x="8.2" y="11.5" width="1.9" height="1.45" rx=".45"/></svg>`,
 	sortAsc: `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 13.8c-.4 0-.7-.3-.7-.7V6l-1.3 1.3-.9-.9 2.4-2.4c.3-.3.7-.3 1 0l2.4 2.4-.9.9-1.3-1.3v7.1c0 .4-.3.7-.7.7z"/><rect x="8.2" y="2.8" width="6.4" height="1.45" rx=".45"/><rect x="8.2" y="5.7" width="4.9" height="1.45" rx=".45"/><rect x="8.2" y="8.6" width="3.4" height="1.45" rx=".45"/><rect x="8.2" y="11.5" width="1.9" height="1.45" rx=".45"/></svg>`,
 	chevron: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg>`,
@@ -505,10 +507,10 @@ const DASHBOARDS = {
 		kicker: __("People"),
 		subtitle: __("Add agents, see who's celebrating, and check upcoming payroll."),
 		empty_text: __("Use the shortcuts above to add agents or open the roster."),
-		create_label: __("Add Employee"),
-		create_doctype: "Employee",
+		create_label: __("Add Agent"),
+		create_action: "add-agent",
 		pills: [
-			{ label: __("Add Agent"), icon: "userPlus", hue: "#11A5DD", doctype: "Employee" },
+			{ label: __("Add Agent"), icon: "userPlus", hue: "#11A5DD", action: "add-agent" },
 			{ label: __("Import Agents"), icon: "upload", hue: "#11A5DD", action: "import-employee" },
 			{ label: __("Agents"), icon: "users", hue: "#90BA93", route: ["List", "Employee", "Image"] },
 			{ label: __("Who Is In"), icon: "clock", hue: "#11A5DD", route: ["in-out-today"] },
@@ -522,10 +524,10 @@ const DASHBOARDS = {
 		kicker: __("People"),
 		subtitle: __("Headcount, hiring, and movement across the company."),
 		empty_text: __("Add employees and these cards fill with live hiring, exits, and diversity."),
-		create_label: __("Add Employee"),
-		create_doctype: "Employee",
+		create_label: __("Add Agent"),
+		create_action: "add-agent",
 		pills: [
-			{ label: __("Add Agent"), icon: "userPlus", hue: "#11A5DD", doctype: "Employee" },
+			{ label: __("Add Agent"), icon: "userPlus", hue: "#11A5DD", action: "add-agent" },
 			{ label: __("Agents"), icon: "users", hue: "#90BA93", route: ["List", "Employee", "Image"] },
 			{ label: __("Headcount Analytics"), icon: "chart", hue: "#11A5DD", route: ["query-report", "Employee Analytics"] },
 		],
@@ -535,16 +537,17 @@ const DASHBOARDS = {
 		subtitle: __("Today's hours, who's in, and the rest of the Time tools."),
 		empty_text: __("Add an entry or clock in and today's hours show up here."),
 		create_label: __("Add Entry"),
-		create_doctype: "Attendance",
+		create_action: "add-entry",
 		pills: [
 			{ label: __("Hours"), icon: "clock", hue: "#11A5DD", action: "scroll-hours" },
+			{ label: __("List View"), icon: "list", hue: "#11A5DD", route: ["list-view"] },
 			{ label: __("Day View"), icon: "calendar", hue: "#11A5DD", route: ["day-view"] },
 			{ label: __("Attendance Calendar"), icon: "calendar", hue: "#11A5DD", route: ["List", "Attendance", "Calendar"] },
 			{ label: __("Who Is In"), icon: "clock", hue: "#11A5DD", route: ["in-out-today"] },
+			{ label: __("Punch Audit"), icon: "mapPin", hue: "#16678C", route: ["punch-audit"] },
 			{ label: __("Clock In/Out"), icon: "check", hue: "#90BA93", action: "add-entry" },
-			{ label: __("Time Off Request"), icon: "file", hue: "#16678C", route: ["List", "Leave Application"] },
-			{ label: __("Schedule Correction"), icon: "file", hue: "#16678C", route: ["List", "Attendance Request"] },
-			{ label: __("Shift Swap"), icon: "spark", hue: "#90BA93", route: ["List", "Shift Request"] },
+			{ label: __("Approvals"), icon: "file", hue: "#16678C", route: ["approvals"] },
+			{ label: __("Paid Time Off"), icon: "calendar", hue: "#90BA93", route: ["paid-time-off"] },
 			{ label: __("PTO Balance"), icon: "chart", hue: "#11A5DD", route: ["query-report", "Employee Leave Balance"] },
 		],
 	},
@@ -556,8 +559,6 @@ const DASHBOARDS = {
 		create_doctype: "Salary Structure",
 		pills: [
 			{ label: __("Pay Structure"), icon: "briefcase", hue: "#90BA93", route: ["List", "Salary Structure"] },
-			{ label: __("Run Payroll"), icon: "wallet", hue: "#90BA93", route: ["List", "Payroll Entry"] },
-			{ label: __("Current Pay Stubs"), icon: "file", hue: "#90BA93", route: ["List", "Salary Slip"], route_options: { payment_status: "Not Paid" } },
 			{ label: __("Incentives"), icon: "spark", hue: "#11A5DD", route: ["List", "Employee Incentive"] },
 		],
 	},
@@ -569,9 +570,7 @@ const DASHBOARDS = {
 		create_doctype: "Salary Slip",
 		pills: [
 			{ label: __("Social Security"), icon: "file", hue: "#0f766e", route: ["query-report", "Social Security Deductions"] },
-			{ label: __("Current Pay Stubs"), icon: "wallet", hue: "#90BA93", route: ["List", "Salary Slip"], route_options: { payment_status: "Not Paid" } },
 			{ label: __("SS Contribution Table"), icon: "briefcase", hue: "#11A5DD", route: ["List", "Social Security Contribution Table"] },
-			{ label: __("Run Payroll"), icon: "spark", hue: "#16678C", route: ["List", "Payroll Entry"] },
 		],
 	},
 	Recruitment: {
@@ -579,7 +578,7 @@ const DASHBOARDS = {
 		subtitle: __("Open roles, pipeline health, and how fast you hire."),
 		empty_text: __("Post a job opening and applicants, offers, and time-to-fill appear here."),
 		create_label: __("New Job Opening"),
-		create_doctype: "Job Opening",
+		create_action: "add-job",
 		pills: [
 			{ label: __("Open Positions"), icon: "briefcase", hue: "#11A5DD", route: ["List", "Job Opening"] },
 			{ label: __("Candidates"), icon: "users", hue: "#11A5DD", route: ["List", "Job Applicant"] },
@@ -593,26 +592,26 @@ const LIST_EMPTY = {
 	Employee: {
 		title: __("No people on the roster yet"),
 		text: __("Add your first employee and Staff Pro starts tracking headcount, hiring, and org structure."),
-		button: __("Add Employee"),
-		doctype: "Employee",
+		button: __("Add Agent"),
+		action: "add-agent",
 	},
 	Attendance: {
 		title: __("No attendance recorded"),
 		text: __("Mark today's attendance or import check-ins to see who is present, late, or away."),
-		button: __("Mark Attendance"),
-		doctype: "Attendance",
+		button: __("Add Entry"),
+		action: "add-entry",
 	},
 	"Employee Checkin": {
 		title: __("No check-ins yet"),
 		text: __("The first check-in turns this list into a live time clock."),
 		button: __("Add Entry"),
-		doctype: "Attendance",
+		action: "add-entry",
 	},
 	"Job Opening": {
 		title: __("No open roles"),
 		text: __("Create a job opening and the talent pipeline starts here."),
 		button: __("New Job Opening"),
-		doctype: "Job Opening",
+		action: "add-job",
 	},
 	"Salary Slip": {
 		title: __("No salary slips yet"),
@@ -686,11 +685,28 @@ function new_doc(doctype) {
 }
 
 function start_action(cfg) {
+	if (run_named_action(cfg.create_action)) return;
 	if (cfg.create_doctype) {
 		new_doc(cfg.create_doctype);
 		return;
 	}
 	go(cfg.create_route);
+}
+
+function run_named_action(action) {
+	if (action === "add-agent") {
+		hrms.desk_simple.open_add_agent();
+		return true;
+	}
+	if (action === "add-job") {
+		hrms.desk_simple.open_add_job_opening();
+		return true;
+	}
+	if (action === "add-entry") {
+		open_hours_add_entry();
+		return true;
+	}
+	return false;
 }
 
 function open_import_employee() {
@@ -791,8 +807,8 @@ function run_pill(pill) {
 		go(["dashboard-view", "Attendance"]);
 		return;
 	}
-	if (pill.action === "add-entry") {
-		open_hours_add_entry();
+	if (pill.action === "add-entry" || pill.action === "add-agent" || pill.action === "add-job") {
+		run_named_action(pill.action);
 		return;
 	}
 	if (pill.url) {
@@ -3221,6 +3237,7 @@ function hours_department_options($panel) {
 function paint_hours_filter_selects($panel) {
 	set_dash_select_options($panel.find(".sp-hours__department"), hours_department_options($panel));
 	set_dash_select_options($panel.find(".sp-hours__employee"), hours_employee_options($panel));
+	paint_hours_people($panel);
 }
 
 function close_hours_quick_menus() {
@@ -3365,8 +3382,240 @@ function sync_hours_sort_ui($panel) {
 	});
 }
 
+function hours_selected_employee($panel) {
+	return $panel.find(".sp-hours__employee").val() || "";
+}
+
+function hours_people_rows($panel) {
+	const department = $panel.find(".sp-hours__department").val() || "";
+	const query = String($panel.find(".sp-hours__people-search").val() || "")
+		.trim()
+		.toLowerCase();
+	return ($panel.data("hours-employees") || [])
+		.filter((row) => !department || row.department === department)
+		.filter((row) => {
+			if (!query) return true;
+			const label = hrms.time?.employee_label
+				? hrms.time.employee_label(row)
+				: row.employee_name || row.name;
+			return String(label || "").toLowerCase().includes(query);
+		})
+		.sort((a, b) => {
+			const left = hrms.time?.employee_label
+				? hrms.time.employee_label(a)
+				: a.employee_name || a.name || "";
+			const right = hrms.time?.employee_label
+				? hrms.time.employee_label(b)
+				: b.employee_name || b.name || "";
+			return left.localeCompare(right, undefined, { sensitivity: "base" });
+		});
+}
+
+function paint_hours_people($panel) {
+	const $list = $panel.find(".sp-hours__people-list");
+	if (!$list.length) return;
+	const selected = hours_selected_employee($panel);
+	const people = hours_people_rows($panel);
+	const rows = [
+		`<button type="button" class="sp-hours__person${selected ? "" : " is-selected"}" data-employee="">
+			<span class="sp-hours__person-index">0</span>
+			<span class="sp-hours__person-name">${escape_html(__("All Agents"))}</span>
+		</button>`,
+	];
+	people.forEach((row, index) => {
+		const label = hrms.time?.employee_label
+			? hrms.time.employee_label(row)
+			: row.employee_name || row.name;
+		rows.push(`
+			<button type="button" class="sp-hours__person${row.name === selected ? " is-selected" : ""}" data-employee="${escape_html(row.name)}">
+				<span class="sp-hours__person-index">${index + 1}</span>
+				<span class="sp-hours__person-name">${escape_html(label)}</span>
+			</button>`);
+	});
+	const query = String($panel.find(".sp-hours__people-search").val() || "").trim();
+	if (!people.length && query) {
+		rows.push(`<div class="sp-hours__people-empty">${escape_html(__("No agents match that name."))}</div>`);
+	}
+	const scroll = $list.scrollTop();
+	$list.html(rows.join(""));
+	$list.scrollTop(scroll);
+}
+
+function hours_person_money_cells(row) {
+	const flags = hours_pay_fields();
+	const parts = [];
+	if (flags.salary) {
+		parts.push(`<span>${escape_html(row ? format_hours_money(row.daily_pay) : "")}</span>`);
+	}
+	if (flags.ss) {
+		parts.push(
+			`<span>${escape_html(row && Number(row.ss_deduction) ? format_hours_money(row.ss_deduction) : row ? "—" : "")}</span>`,
+		);
+	}
+	if (flags.salary) {
+		parts.push(`<span>${escape_html(row ? format_hours_money(row.net_daily_pay) : "")}</span>`);
+	}
+	return parts.join("");
+}
+
+function render_hours_person_head() {
+	const flags = hours_pay_fields();
+	const labels = [__("Day"), __("Date"), __("In"), __("Out"), __("Hours"), __("Status"), __("Shift")];
+	if (flags.salary) labels.push(__("Gross"));
+	if (flags.ss) labels.push(__("SS"));
+	if (flags.salary) labels.push(__("Net"));
+	return labels.map((label) => `<span>${escape_html(label)}</span>`).join("") + "<span></span>";
+}
+
+function hours_dates_in_range($panel) {
+	const dates = [];
+	const start = moment($panel.find(".sp-hours__from").val());
+	const end = moment($panel.find(".sp-hours__to").val());
+	if (!start.isValid() || !end.isValid()) return dates;
+	const cursor = start.clone();
+	while (cursor.isSameOrBefore(end, "day")) {
+		dates.push(cursor.format("YYYY-MM-DD"));
+		cursor.add(1, "day");
+	}
+	return dates;
+}
+
+function render_hours_person_days($panel, rows) {
+	const dates = hours_dates_in_range($panel);
+	if (!dates.length) {
+		return `<div class="sp-hours__empty"><p>${escape_html(__("Choose a valid date range."))}</p></div>`;
+	}
+	const by_date = {};
+	(rows || []).forEach((row) => {
+		const key = moment(row.attendance_date).isValid()
+			? moment(row.attendance_date).format("YYYY-MM-DD")
+			: "";
+		if (!key) return;
+		if (!by_date[key]) by_date[key] = [];
+		by_date[key].push(row);
+	});
+	Object.values(by_date).forEach((dayRows) => {
+		dayRows.sort((a, b) => String(a.in_time || "").localeCompare(String(b.in_time || "")));
+	});
+	const employee = hours_selected_employee($panel);
+	const parts = [];
+	dates.forEach((date, dayIndex) => {
+		const dayRows = by_date[date] || [];
+		const extra = Number(dayRows.find((row) => Number(row.adjustment_hours))?.adjustment_hours || 0);
+		const last = Math.max(dayRows.length - 1, 0);
+		if (!dayRows.length) {
+			parts.push(render_hours_person_row(date, null, true, dayIndex, employee, 0));
+		} else {
+			dayRows.forEach((row, index) => {
+				parts.push(
+					render_hours_person_row(date, row, index === 0, dayIndex, employee, index === last ? extra : 0),
+				);
+			});
+			parts.push(render_hours_person_notes(dayRows));
+		}
+		if (moment(date).day() === 6) {
+			parts.push(render_hours_person_week($panel, date, by_date));
+		}
+	});
+	return parts.join("");
+}
+
+function render_hours_person_row(date, row, showDay, dayIndex, employee, hoursExtra) {
+	const when = moment(date);
+	const name = row?.name || "";
+	const hours = row ? row_working_hours(row) + Number(hoursExtra || 0) : 0;
+	const actions = `<button type="button" class="sp-hours__link" data-act="add" data-date="${escape_html(date)}">${escape_html(__("add"))}</button>${
+		name
+			? `<button type="button" class="sp-hours__link" data-act="edit">${escape_html(__("edit"))}</button>
+				<button type="button" class="sp-hours__link" data-act="del">${escape_html(__("del"))}</button>`
+			: ""
+	}`;
+	return `
+		<div class="sp-hours__person-row${dayIndex % 2 ? " is-alt" : ""}" data-name="${escape_html(name)}" data-kind="${escape_html(row?.kind || "")}" data-date="${escape_html(date)}" data-employee="${escape_html(employee || "")}" data-in-log="${escape_html(row?.in_log || "")}" data-out-log="${escape_html(row?.out_log || "")}">
+			<span class="sp-hours__person-day">${showDay && when.isValid() ? escape_html(when.format("ddd")) : ""}</span>
+			<span>${showDay && when.isValid() ? escape_html(when.format("MM/DD")) : ""}</span>
+			<span>${escape_html(format_hours_clock(row?.in_time))}</span>
+			<span>${escape_html(format_hours_clock(row?.out_time))}</span>
+			<span>${escape_html(row ? format_hours_duration(hours) : "")}</span>
+			<span>${escape_html(row ? __(row.status || "") : "")}</span>
+			<span>${escape_html(row?.shift || "")}</span>
+			${hours_person_money_cells(row)}
+			<span class="sp-hours__row-actions">${actions}</span>
+		</div>
+		${row && hrms.time?.render_adjustment_html ? hrms.time.render_adjustment_html(row.adjustment) : ""}`;
+}
+
+function hours_day_total(dayRows) {
+	const punches = (dayRows || []).reduce((sum, row) => sum + row_working_hours(row), 0);
+	const extra = Number((dayRows || []).find((row) => Number(row.adjustment_hours))?.adjustment_hours || 0);
+	return punches + extra;
+}
+
+function render_hours_person_notes(dayRows) {
+	const source = dayRows.find((row) => (row.comments || []).length);
+	if (!source) return "";
+	const who = source.employee_label || source.employee_name || source.employee || "";
+	const dayTotal = hours_day_total(dayRows);
+	return (source.comments || [])
+		.map((comment) => {
+			const delta = hrms.time?.adjustment_delta?.(comment);
+			const removable = delta != null && comment?.name && source.name;
+			const nextHours = dayTotal - (delta || 0);
+			const button = removable
+				? `<button type="button" class="sp-hours__note-x" data-attendance="${escape_html(source.name)}" data-comment="${escape_html(comment.name)}" data-next-hours="${escape_html(nextHours)}" aria-label="${escape_html(__("Delete adjustment"))}">×</button>`
+				: "";
+			return `<div class="sp-hours__person-note"><span>${escape_html(__("{0} Note: {1}", [who, comment.content || ""]))}</span>${button}</div>`;
+		})
+		.join("");
+}
+
+function render_hours_person_week($panel, saturday, byDate) {
+	const end = moment(saturday);
+	const start = end.clone().startOf("week");
+	let hours = 0;
+	let pay = 0;
+	let net = 0;
+	let ss = 0;
+	const seen = new Set();
+	const cursor = start.clone();
+	while (cursor.isSameOrBefore(end, "day")) {
+		const key = cursor.format("YYYY-MM-DD");
+		(byDate[key] || []).forEach((row) => {
+			hours += row_working_hours(row);
+			pay += Number(row.daily_pay || 0);
+			net += Number(row.net_daily_pay || 0);
+			if (!seen.has(key)) {
+				seen.add(key);
+				hours += Number(row.adjustment_hours || 0);
+			}
+			if (row.week_ss && !seen.has(`ss:${row.week_start || key}`)) {
+				seen.add(`ss:${row.week_start || key}`);
+				ss += Number(row.week_ss || 0);
+			}
+		});
+		cursor.add(1, "day");
+	}
+	const flags = hours_pay_fields();
+	return `<div class="sp-hours__person-week">
+		<span>${escape_html(format_hours_duration(hours))}</span>
+		${flags.salary ? `<span>${escape_html(format_hours_money(pay))}</span>` : ""}
+		${flags.ss ? `<span>${escape_html(format_hours_money(ss))}</span>` : ""}
+		${flags.salary ? `<span>${escape_html(format_hours_money(net))}</span>` : ""}
+	</div>`;
+}
+
 function paint_hours_list($panel) {
+	paint_hours_people($panel);
 	const $list = $panel.find(".sp-hours__list");
+	const employee = hours_selected_employee($panel);
+	$panel.toggleClass("is-person", Boolean(employee));
+	if (employee) {
+		$panel.find(".sp-hours__table-head").html(render_hours_person_head());
+		$list.html(render_hours_person_days($panel, $panel.data("hours-rows") || []));
+		bind_hours_row_actions($panel, $list);
+		return;
+	}
+	$panel.find(".sp-hours__table-head").html(render_hours_table_head());
 	const rows = sort_hours_rows($panel.data("hours-rows") || [], hours_sort_state($panel));
 	$list.html(render_hours_rows(rows, $panel.find(".sp-hours__group-by").is(":checked")));
 	bind_hours_row_actions($panel, $list);
@@ -3631,7 +3880,7 @@ function render_hours_rows(rows, group_by_date) {
 
 function bind_hours_row_actions($panel, $list) {
 	$list.find(".sp-hours__link").on("click", function () {
-		const $row = $(this).closest(".sp-hours__row");
+		const $row = $(this).closest(".sp-hours__row, .sp-hours__person-row");
 		const name = $row.attr("data-name");
 		const in_log = $row.attr("data-in-log") || null;
 		const out_log = $row.attr("data-out-log") || null;
@@ -3640,7 +3889,17 @@ function bind_hours_row_actions($panel, $list) {
 		if (kind === "lunch") {
 			return;
 		}
-		if (act === "edit") {
+		if (act === "add") {
+		const employee = $row.attr("data-employee") || hours_selected_employee($panel);
+		if (!employee) return;
+		hrms.time?.show_add_entry_chooser?.(hours_listview_stub($panel), {
+			employee,
+			single_employee: true,
+			attendance_date: $(this).attr("data-date") || $row.attr("data-date"),
+		});
+		return;
+	}
+	if (act === "edit") {
 			if (hrms.time?.show_edit_entry_dialog) {
 				hrms.time.show_edit_entry_dialog(hours_listview_stub($panel), name, {
 					in_log,
@@ -3659,17 +3918,34 @@ function bind_hours_row_actions($panel, $list) {
 			});
 		});
 	});
+	$list.find(".sp-hours__note-x").on("click", function (event) {
+		event.preventDefault();
+		event.stopPropagation();
+		const $button = $(this);
+		hrms.time?.confirm_reverse_adjustment?.({
+			attendance: $button.attr("data-attendance"),
+			comment: $button.attr("data-comment"),
+			next_hours: Number($button.attr("data-next-hours")),
+			on_done() {
+				load_hours($panel);
+			},
+		});
+	});
 	if (hrms.time && typeof hrms.time.bind_adjustment_actions === "function") {
 		hrms.time.bind_adjustment_actions($panel, () => load_hours($panel));
 	}
 }
 
 function update_hours_title($panel) {
-	const $employee = $panel.find(".sp-hours__employee");
-	const employee = $employee.val();
-	const label = employee
-		? $employee.find("option:selected").text() || employee
-		: __("All Agents");
+	const employee = hours_selected_employee($panel);
+	const row = ($panel.data("hours-employees") || []).find((item) => item.name === employee);
+	let label = __("All Agents");
+	if (employee) {
+		label =
+			row && hrms.time?.employee_label
+				? hrms.time.employee_label(row)
+				: $panel.find(".sp-hours__employee option:selected").text() || employee;
+	}
 	$panel.find(".sp-dash-panel__title").text(label);
 }
 
@@ -3686,6 +3962,13 @@ function load_hours($panel) {
 			$list.removeClass("is-loading");
 			const rows = r.message?.rows || [];
 			const totals = r.message?.totals || {};
+			const seen_days = new Set();
+			rows.forEach((row) => {
+				const key = `${row.employee || ""}|${row.attendance_date || ""}`;
+				if (seen_days.has(key)) return;
+				seen_days.add(key);
+				totals.total = Number(totals.total || 0) + Number(row.adjustment_hours || 0);
+			});
 			$panel.find(".sp-hours__totals").text(render_hours_totals_text(totals));
 			$panel.data("hours-rows", rows);
 			paint_hours_list($panel);
@@ -3729,7 +4012,7 @@ function payroll_board_html() {
 					</div>
 				</div>
 				<button type="button" class="sp-paydash__export">${ICONS.download}<span>${escape_html(__("Export CSV"))}</span></button>
-				<button type="button" class="sp-paydash__new">${ICONS.plus}<span>${escape_html(__("New Payroll"))}</span></button>
+				<button type="button" class="sp-paydash__new">${ICONS.plus}<span>${escape_html(__("Run payroll"))}</span></button>
 				</div>
 			</div>
 			<div class="sp-paydash__kpis" aria-live="polite"></div>
@@ -4159,7 +4442,7 @@ function bind_payroll_board($board) {
 		event.stopPropagation();
 		apply_payroll_custom_dates($board);
 	});
-	$board.find(".sp-paydash__new").on("click", () => new_doc("Payroll Entry"));
+	$board.find(".sp-paydash__new").on("click", () => run_payroll_for_board($board));
 	$board.find(".sp-paydash__export").on("click", () => export_payroll_board_csv($board));
 	$board.find(".sp-paydash__search-input").on("input", function () {
 		$board.data("payroll-page", 1);
@@ -4243,6 +4526,30 @@ function bind_payroll_board($board) {
 function payroll_period_value(fromDate, toDate) {
 	if (!fromDate || !toDate) return "";
 	return `${fromDate}|${toDate}`;
+}
+
+function run_payroll_for_board($board) {
+	const period = selected_payroll_period($board);
+	if (!period.from_date || !period.to_date) {
+		frappe.msgprint(__("Pick a pay period first."));
+		return;
+	}
+	frappe.call({
+		method: "hrms.hr.desk_simple.run_payroll",
+		args: { from_date: period.from_date, to_date: period.to_date },
+		freeze: true,
+		freeze_message: __("Running payroll"),
+		callback(response) {
+			const result = response.message || {};
+			if (result.failed) {
+				frappe.msgprint({ title: __("Payroll"), message: result.error, indicator: "orange" });
+				if (result.payroll_entry) frappe.set_route("Form", "Payroll Entry", result.payroll_entry);
+				return;
+			}
+			frappe.show_alert({ message: result.message || __("Payroll submitted"), indicator: "green" });
+			load_payroll_board($board);
+		},
+	});
 }
 
 function selected_payroll_period($board) {
@@ -4350,7 +4657,7 @@ function inject_hours_board($root) {
 		return $(this).find(".number-widget-box").length;
 	}).first();
 	const $existing = $root.find(".sp-dash-hours");
-	if ($existing.length && $existing.data("sp-hours-select-v9")) {
+	if ($existing.length && $existing.data("sp-hours-select-v10")) {
 		if ($kpiGroup.length && !$kpiGroup.next().is(".sp-dash-hours")) {
 			$kpiGroup.after($existing);
 		}
@@ -4418,11 +4725,21 @@ function inject_hours_board($root) {
 				<button type="button" class="sp-hours__btn-green sp-hours__add-entry">${escape_html(__("Add Entry"))}</button>
 				<button type="button" class="sp-hours__btn-green sp-hours__add-adjustment">${escape_html(__("Add Adjustment"))}</button>
 			</div>
-			<div class="sp-hours__table-wrap">
-				<div class="sp-hours__table-head">
-					${render_hours_table_head()}
+			<div class="sp-hours__split">
+				<aside class="sp-hours__people">
+					<div class="sp-hours__search">
+						<input type="search" class="sp-hours__people-search" placeholder="${escape_html(__("Search By Name ..."))}" aria-label="${escape_html(__("Search by name"))}" />
+					</div>
+					<div class="sp-hours__people-list" role="listbox" aria-label="${escape_html(__("Agents"))}"></div>
+				</aside>
+				<div class="sp-hours__main">
+					<div class="sp-hours__table-wrap">
+						<div class="sp-hours__table-head">
+							${render_hours_table_head()}
+						</div>
+						<div class="sp-hours__list"></div>
+					</div>
 				</div>
-				<div class="sp-hours__list"></div>
 			</div>
 		</section>
 	`);
@@ -4439,13 +4756,14 @@ function inject_hours_board($root) {
 	$panel.data("hours-presets", local_hours_presets());
 	$panel.data("hours-range", "today");
 	$panel.data("hours-sort", { ...HOURS_DEFAULT_SORT });
-	$panel.data("sp-hours-select-v9", true);
+	$panel.data("sp-hours-select-v10", true);
 	bind_dash_selects($panel);
 
 	const reload = () => load_hours($panel);
 	$panel.find(".sp-hours__employee").on("change", reload);
 	$panel.find(".sp-hours__department").on("change", () => {
 		set_dash_select_options($panel.find(".sp-hours__employee"), hours_employee_options($panel));
+		paint_hours_people($panel);
 		reload();
 	});
 	const close_hours_quick = () => {
@@ -4500,17 +4818,33 @@ function inject_hours_board($root) {
 		$panel.data("hours-sort", { field, order });
 		paint_hours_list($panel);
 	});
-	$panel.find(".sp-hours__add-entry").on("click", () => open_hours_add_entry());
+	$panel.on("click", ".sp-hours__person", function () {
+		const employee = $(this).attr("data-employee") || "";
+		$panel.find(".sp-hours__employee").val(employee).trigger("change");
+	});
+	$panel.on("input", ".sp-hours__people-search", () => paint_hours_people($panel));
+	const selected_entry_opts = () => {
+		const employee = hours_selected_employee($panel);
+		return employee ? { employee, single_employee: true } : {};
+	};
+	$panel.find(".sp-hours__add-entry").on("click", () => {
+		const opts = selected_entry_opts();
+		if (opts.employee && hrms.time?.show_add_entry_chooser) {
+			hrms.time.show_add_entry_chooser(hours_listview_stub($panel), opts);
+			return;
+		}
+		open_hours_add_entry();
+	});
 	$panel.find(".sp-hours__add-absence").on("click", () => {
 		if (hrms.time?.show_add_absence_dialog) {
-			hrms.time.show_add_absence_dialog(hours_listview_stub($panel));
+			hrms.time.show_add_absence_dialog(hours_listview_stub($panel), selected_entry_opts());
 		} else {
 			frappe.new_doc("Leave Application");
 		}
 	});
 	$panel.find(".sp-hours__add-adjustment").on("click", () => {
 		if (hrms.time?.show_add_adjustment_dialog) {
-			hrms.time.show_add_adjustment_dialog(hours_listview_stub($panel));
+			hrms.time.show_add_adjustment_dialog(hours_listview_stub($panel), selected_entry_opts());
 		}
 	});
 
@@ -5360,6 +5694,7 @@ function enhance_page_empty() {
 				cur_list?.filter_area?.clear?.();
 				return;
 			}
+			if (run_named_action(copy.action)) return;
 			if (copy.doctype) {
 				new_doc(copy.doctype);
 				return;
@@ -5589,7 +5924,11 @@ function hide_frappe_dashboard_chrome($root) {
 }
 
 function enhance() {
-	if (document.body?._staff_pro_dash_enhancing) return;
+	if (document.body?._staff_pro_dash_enhancing) {
+		clearTimeout(document.body._sp_dash_enhance_retry);
+		document.body._sp_dash_enhance_retry = setTimeout(enhance, 120);
+		return;
+	}
 	if (document.body) document.body._staff_pro_dash_enhancing = true;
 	try {
 	bind_import_agents_intercept();
@@ -5630,11 +5969,7 @@ function enhance() {
 	theme_charts($(document.body));
 	enhance_page_empty();
 	} finally {
-		if (document.body) {
-			requestAnimationFrame(() => {
-				document.body._staff_pro_dash_enhancing = false;
-			});
-		}
+		if (document.body) document.body._staff_pro_dash_enhancing = false;
 	}
 }
 

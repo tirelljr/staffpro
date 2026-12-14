@@ -113,8 +113,9 @@ def execute():
 	ensure_bpo_agent_hours_item()
 
 	# Take over any existing Invoicing workspace / icon (ERPNext leftover or prior custom)
-	if frappe.db.exists("Workspace", "Invoicing"):
-		frappe.delete_doc("Workspace", "Invoicing", force=1, ignore_permissions=True)
+	from hrms.patches.patch_utils import delete_public_workspace
+
+	delete_public_workspace("Invoicing")
 
 	if frappe.db.table_exists("Workspace Sidebar") and frappe.db.exists("Workspace Sidebar", "Invoicing"):
 		frappe.delete_doc("Workspace Sidebar", "Invoicing", force=1, ignore_permissions=True)

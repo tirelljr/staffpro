@@ -171,6 +171,7 @@ after_migrate = [
 ]
 
 before_request = [
+	"hrms.overrides.jinja_preload.preload_jinja",
 	"hrms.hr.master_key.enforce_system_lock",
 	"hrms.hr.force_delete.install_force_delete_patch",
 	"hrms.overrides.desk_compat.install_desk_compat",
@@ -272,7 +273,7 @@ doc_events = {
 		"onload": "hrms.hr.bpo_user_permissions.filter_user_modules_onload",
 		"before_naming": "hrms.overrides.employee_master.prepare_user_login",
 		"validate": [
-			"erpnext.setup.doctype.employee.employee.validate_employee_role",
+			"hrms.overrides.employee_master.keep_employee_roles",
 			"hrms.overrides.employee_master.update_approver_user_roles",
 			"hrms.hr.bpo_user_permissions.enforce_bpo_block_modules",
 			"hrms.hr.bpo_user_permissions.enforce_agent_portal_user",
@@ -374,12 +375,17 @@ doc_events = {
 			"hrms.overrides.employee_master.publish_update",
 			"hrms.payroll.doctype.salary_structure_assignment.salary_structure_assignment.assign_structure_from_agent_hourly",
 			"hrms.overrides.employee_master.ensure_td4_request_for_account",
+			"hrms.hr.department_managers.sync_manager_assignments",
 		],
-		"after_insert": "hrms.overrides.employee_master.update_job_applicant_and_offer",
+		"after_insert": [
+			"hrms.overrides.employee_master.update_job_applicant_and_offer",
+			"hrms.payroll.paystub.ensure_employee_paystub_folder",
+		],
 		"before_delete": "hrms.hr.employee_cleanup.on_employee_delete",
 		"on_trash": [
 			"hrms.hr.employee_cleanup.on_employee_delete",
 			"hrms.overrides.employee_master.update_employee_transfer",
+			"hrms.hr.department_managers.clear_manager_assignments",
 		],
 		"after_delete": "hrms.overrides.employee_master.publish_update",
 	},

@@ -1,0 +1,23 @@
+{
+ "content": null,
+ "creation": "2026-12-13 00:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-13 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "HR",
+ "name": "overtime-rules",
+ "owner": "Administrator",
+ "page_name": "overtime-rules",
+ "roles": [
+  { "role": "HR User" },
+  { "role": "HR Manager" },
+  { "role": "HR Assistant" },
+  { "role": "System Manager" }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "system_page": 0,
+ "title": "Overtime Rules"
+}

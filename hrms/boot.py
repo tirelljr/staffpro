@@ -8,10 +8,10 @@ from hrms.hr.staff_pro_roles import (
 )
 
 BPO_DOCTYPE_UI_MESSAGES = {
-	"Designation": "Role",
-	"Designations": "Roles",
-	"Add Designation": "Add Role",
-	"New Designation": "New Role",
+	"Designation": "Job Title",
+	"Designations": "Job Titles",
+	"Add Designation": "Add Job Title",
+	"New Designation": "New Job Title",
 	"Employee Grade": "Campaign",
 	"Employee Grades": "Campaigns",
 	"Add Employee Grade": "Add Campaign",

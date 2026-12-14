@@ -135,6 +135,7 @@ def _insert_scheduled_out(employee: str, when: datetime, shift: str | None) -> N
 	)
 	log.flags.ignore_geolocation = True
 	log.flags.ignore_ip_restriction = True
+	log.flags.staff_pro_auto_clock = True
 	log.insert(ignore_permissions=True)
 
 

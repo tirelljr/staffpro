@@ -213,6 +213,7 @@ class TestRoleAccess(unittest.TestCase):
 		blocks = blocked_routes(access)
 		self.assertIn("Attendance", blocks["doctypes"])
 		self.assertIn("day-view", blocks["pages"])
+		self.assertIn("list-view", blocks["pages"])
 		self.assertNotIn("Time", blocks["workspaces"])
 		for name in FLAG_NAMES:
 			if name.startswith("see_") and name in {
@@ -304,6 +305,7 @@ class TestRoleAccess(unittest.TestCase):
 		self.assertIn("Employee", targets["doctypes"])
 		self.assertIn("Attendance", targets["doctypes"])
 		self.assertIn("day-view", targets["pages"])
+		self.assertIn("list-view", targets["pages"])
 		self.assertNotIn("Salary Slip", targets["doctypes"])
 		self.assertNotIn("Client Invoice", targets["doctypes"])
 

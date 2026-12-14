@@ -190,3 +190,9 @@ hrms.patches.v16_0.remove_error_log_sidebar #2026-09-30-hide-error-log
 hrms.patches.v16_0.sync_role_switch_permissions #2026-10-01-role-switch-open
 hrms.patches.v16_0.resync_missing_lunch_hours #2026-10-05-unpaid-lunch
 hrms.patches.v16_0.restore_client_form_permissions #2026-10-06-client-write
+hrms.patches.v16_0.simplify_desk #2026-12-13-simplify-desk
+hrms.patches.v16_0.restore_agent_portal_roles #2026-12-13-agent-portal-roles
+hrms.patches.v16_0.add_employee_managers #2026-12-13-employee-managers
+hrms.patches.v16_0.add_punch_audit_page #2026-12-13-punch-audit
+hrms.patches.v16_0.add_paystubs #2026-12-13-paystubs
+hrms.patches.v16_0.add_pays_income_tax #2026-12-13-paying-tax

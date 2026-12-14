@@ -31,9 +31,12 @@ class EmployeeCheckin(Document):
 		from frappe.types import DF
 
 		attendance: DF.Link | None
+		client_ip: DF.Data | None
+		clock_method: DF.Literal["", "Kiosk", "Desk", "Import", "Auto"]
 		device_id: DF.Data | None
 		employee: DF.Link
 		employee_name: DF.Data | None
+		gps_address: DF.SmallText | None
 		latitude: DF.Float
 		log_type: DF.Literal["", "IN", "OUT"]
 		longitude: DF.Float
@@ -54,6 +57,7 @@ class EmployeeCheckin(Document):
 
 	def validate(self):
 		validate_active_employee(self.employee)
+		self.stamp_punch_source()
 		self.validate_floor_worker_clockin()
 		self.validate_duplicate_log()
 		self.validate_time_change()
@@ -61,6 +65,21 @@ class EmployeeCheckin(Document):
 		self.set_geolocation()
 		self.validate_distance_from_shift_location()
 		self.validate_office_clockin_ip()
+
+	def stamp_punch_source(self):
+		"""Record how and from where a new punch was made. Older punches stay blank."""
+		if not self.is_new():
+			return
+		if self.meta.has_field("clock_method"):
+			self.clock_method = punch_clock_method(self)
+		if self.meta.has_field("client_ip") and not (self.client_ip or "").strip():
+			if self.clock_method == "Auto":
+				return
+			from hrms.hr.agent_access import best_client_ipv4
+
+			ip = best_client_ipv4()
+			if ip:
+				self.client_ip = ip
 
 	def validate_duplicate_log(self):
 		doc = frappe.db.exists(
@@ -176,6 +195,17 @@ class EmployeeCheckin(Document):
 		from hrms.hr.agent_access import validate_agent_clockin_ip
 
 		validate_agent_clockin_ip(self.employee)
+
+
+def punch_clock_method(doc) -> str:
+	"""Kiosk, import, scheduled auto clock-out, or a desk entry."""
+	if doc.flags.get("staff_pro_live_clock"):
+		return "Kiosk"
+	if getattr(frappe.flags, "in_import", False):
+		return "Import"
+	if doc.flags.get("staff_pro_auto_clock"):
+		return "Auto"
+	return "Desk"
 
 
 @frappe.whitelist()

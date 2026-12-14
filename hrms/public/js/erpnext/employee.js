@@ -16,6 +16,7 @@ function hide_employee_access_fields(frm) {
 	if (!staff_pro_can("see_agent_salary")) {
 		hidden.push(
 			"ctc",
+			"pays_income_tax",
 			"salary_currency",
 			"salary_cb",
 			"user_bonus",
@@ -204,6 +205,9 @@ frappe.ui.form.on("Employee", {
 	},
 
 	refresh: function (frm) {
+		try {
+		setup_managed_department_query(frm);
+
 		frm.set_query("payroll_cost_center", function () {
 			return {
 				filters: {
@@ -259,7 +263,6 @@ frappe.ui.form.on("Employee", {
 		frm.trigger("add_hourly_rate_action");
 		setup_employee_form_chrome(frm);
 		setup_employee_documents_tab(frm);
-		setup_employee_password_panel(frm);
 		setup_employee_profile_stats(frm);
 		apply_staff_pro_employee_field_restrictions(frm);
 		setup_employee_delete_action(frm);
@@ -270,6 +273,16 @@ frappe.ui.form.on("Employee", {
 		setup_td4_request(frm);
 		hide_employee_access_fields(frm);
 		setTimeout(() => hide_employee_access_fields(frm), 250);
+		} finally {
+			setup_employee_password_panel(frm);
+		}
+	},
+
+	is_manager(frm) {
+		if (!frm.doc.is_manager) {
+			frm.clear_table("managed_departments");
+			frm.refresh_field("managed_departments");
+		}
 	},
 
 	is_floor_worker(frm) {
@@ -1084,6 +1097,23 @@ function setup_employee_documents_tab(frm) {
 	load();
 }
 
+function setup_managed_department_query(frm) {
+	const field = frm.fields_dict.managed_departments;
+	if (!field) return;
+	const query = () => {
+		const filters = { company: frm.doc.company, is_group: 0 };
+		if (frm.doc.department) {
+			filters.name = ["!=", frm.doc.department];
+		}
+		return { filters };
+	};
+	if (field.grid?.get_field) {
+		frm.set_query("department", "managed_departments", query);
+		return;
+	}
+	frm.set_query("managed_departments", query);
+}
+
 function setup_employee_form_chrome(frm) {
 	const $page = frm.page?.wrapper || frm.$wrapper;
 	if (!$page?.length) {
@@ -1098,41 +1128,75 @@ function setup_employee_form_chrome(frm) {
 	});
 }
 
+function user_details_section(frm) {
+	const field = frm.fields_dict?.erpnext_user;
+	const section =
+		field?.section ||
+		(field?.body ? field : null) ||
+		frm.layout?.sections?.find?.((s) => s.df?.fieldname === "erpnext_user");
+	const $page = frm.page?.wrapper || frm.$wrapper;
+	const $fromLayout = section?.wrapper ? $(section.wrapper) : $();
+	const $section = $fromLayout.length
+		? $fromLayout
+		: $page?.find('.form-section[data-fieldname="erpnext_user"]').first() || $();
+	return { section, $section };
+}
+
+function balance_user_details_columns($body) {
+	const $columns = $body.children(".form-column");
+	if ($columns.length < 2) return;
+	const colspan = $columns.length === 5 ? 20 : Math.max(1, Math.floor(12 / $columns.length));
+	$columns.each(function () {
+		const $col = $(this);
+		const keepHidden =
+			$col.hasClass("hide-control") && $col.attr("data-fieldname") !== "sp_hrms_password";
+		$col.removeClass().addClass("form-column").addClass(`col-sm-${colspan}`);
+		if (keepHidden) $col.addClass("hide-control");
+	});
+}
+
 function password_panel_host(frm) {
 	const $page = frm.page?.wrapper || frm.$wrapper;
 	if (!$page?.length) return $();
 
 	let $host = $page.find('.form-column[data-fieldname="column_break_xwnm"]').first();
-	if ($host.length) return $host;
-
-	const field = frm.get_field("column_break_xwnm");
-	if (field?.$wrapper?.length) {
-		const $column = field.$wrapper.closest(".form-column");
-		if ($column.length) return $column;
-		return field.$wrapper;
+	if (!$host.length) {
+		const field = frm.get_field("column_break_xwnm");
+		if (field?.$wrapper?.length) {
+			$host = field.$wrapper.closest(".form-column");
+			if (!$host.length) $host = field.$wrapper;
+		}
+	}
+	if ($host.length) {
+		$host.removeClass("hide-control").show();
+		return $host;
 	}
 
-	const section = frm.fields_dict?.erpnext_user?.section
-		|| frm.layout?.sections?.find?.((s) => s.df?.fieldname === "erpnext_user");
-	const $section = section?.$wrapper || $page.find('[data-fieldname="erpnext_user"]').closest(".form-section");
-	if ($section?.length) {
-		$host = $section.find(".form-column").eq(1);
-		if ($host.length) return $host;
-	}
+	const { $section } = user_details_section(frm);
+	if (!$section?.length) return $();
+	const $body = $section.children(".section-body");
+	if (!$body.length) return $();
 
-	return $();
+	// Current Employee forms have no column break in User Details, so the
+	// password card has nowhere to sit unless we add the right-hand column.
+	let $passwordColumn = $body.children('.form-column[data-fieldname="sp_hrms_password"]').first();
+	if (!$passwordColumn.length) {
+		$passwordColumn = $(
+			'<div class="form-column col-sm-6" data-fieldname="sp_hrms_password"><form></form></div>',
+		).appendTo($body);
+	}
+	$passwordColumn.removeClass("hide-control").css({ display: "block", alignSelf: "flex-start" });
+	balance_user_details_columns($body);
+	return $passwordColumn;
 }
 
 function expand_user_details_section(frm) {
-	const section = frm.fields_dict?.erpnext_user?.section
-		|| frm.layout?.sections?.find?.((s) => s.df?.fieldname === "erpnext_user");
-	if (section?.collapse && section.collapsed) {
+	const { section, $section } = user_details_section(frm);
+	if (section?.collapse && (section.collapsed || section.body?.hasClass?.("hide"))) {
 		section.collapse(false);
 	}
-	const $page = frm.page?.wrapper || frm.$wrapper;
-	const $section = $page?.find('[data-fieldname="erpnext_user"]').closest(".form-section");
-	if ($section?.hasClass("hide") || $section?.find(".section-body").is(":hidden")) {
-		$section.find(".section-head").trigger("click");
+	if ($section?.hasClass("hide") || $section?.children(".section-body").hasClass("hide")) {
+		$section.children(".section-head").trigger("click");
 	}
 }
 
@@ -1192,7 +1256,7 @@ function setup_employee_password_panel(frm) {
 					)}</button>
 					<div class="sp-emp-password__user text-muted"></div>
 				</div>
-			`).appendTo($host);
+			`).prependTo($host);
 
 			$panel.on("click", ".sp-emp-password__toggle", () => {
 				const $input = $panel.find(".sp-emp-password__current");

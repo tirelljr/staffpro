@@ -13,12 +13,15 @@
   "column_break_4",
   "time",
   "device_id",
+  "client_ip",
+  "clock_method",
   "skip_auto_attendance",
   "attendance",
   "location_section",
   "latitude",
   "column_break_yqpi",
   "longitude",
+  "gps_address",
   "section_break_ksbo",
   "fetch_geolocation",
   "geolocation",
@@ -82,6 +85,19 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Location / Device ID"
+  },
+  {
+   "fieldname": "client_ip",
+   "fieldtype": "Data",
+   "label": "IP",
+   "read_only": 1
+  },
+  {
+   "fieldname": "clock_method",
+   "fieldtype": "Select",
+   "label": "Clock Method",
+   "options": "\nKiosk\nDesk\nImport\nAuto",
+   "read_only": 1
   },
   {
    "default": "0",
@@ -156,6 +172,12 @@
    "read_only": 1
   },
   {
+   "fieldname": "gps_address",
+   "fieldtype": "Small Text",
+   "label": "GPS Address",
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_yqpi",
    "fieldtype": "Column Break"
   },
@@ -180,7 +202,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2025-07-09 10:47:34.591144",
+ "modified": "2026-12-13 16:20:00.000000",
  "modified_by": "Administrator",
  "module": "HR",
  "name": "Employee Checkin",

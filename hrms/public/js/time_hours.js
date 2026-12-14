@@ -123,6 +123,54 @@ hrms.time.hours_for_row = function (row) {
 	return hrms.time.hours_between(row.in_time, row.out_time);
 };
 
+hrms.time.adjustment_delta = function (comment) {
+	const content = String(comment?.content || "");
+	if (!content.includes("Adjustment")) {
+		return null;
+	}
+	const match = content.match(/([+-]\d+(?:\.\d+)?)/);
+	if (!match) {
+		return null;
+	}
+	const value = Number(match[1]);
+	return Number.isFinite(value) ? value : null;
+};
+
+hrms.time.confirm_reverse_adjustment = function (opts) {
+	const next = hrms.time.format_hours(opts?.next_hours);
+	const dialog = new frappe.ui.Dialog({
+		title: __("Delete Adjustment"),
+		primary_action_label: __("Confirm"),
+		primary_action() {
+			dialog.get_primary_btn().prop("disabled", true);
+			frappe.call({
+				method: "hrms.hr.doctype.attendance.attendance.delete_hours_adjustment",
+				args: {
+					name: opts.attendance,
+					comment: opts.comment,
+				},
+				callback() {
+					dialog.hide();
+					if (typeof opts.on_done === "function") {
+						opts.on_done();
+					}
+				},
+				error() {
+					dialog.get_primary_btn().prop("disabled", false);
+				},
+			});
+		},
+		secondary_action_label: __("Cancel"),
+		secondary_action() {
+			dialog.hide();
+		},
+	});
+	dialog.$body.html(
+		`<p>${frappe.utils.escape_html(__("This will change time to {0}.", [next]))}</p>`,
+	);
+	dialog.show();
+};
+
 hrms.time.format_hours = function (value) {
 	if (value === null || value === undefined || value === "") {
 		return "";
@@ -393,6 +441,9 @@ hrms.time.refresh_hours_views = function (listview) {
 	}
 	if (hrms.day_view?.$body?.length && listview?.refresh !== hrms.day_view.refresh) {
 		hrms.day_view.refresh();
+	}
+	if (hrms.list_view?.$body?.length && listview?.refresh !== hrms.list_view.refresh) {
+		hrms.list_view.refresh();
 	}
 	if (hrms.in_out_today?.$body?.length) {
 		hrms.in_out_today.refresh();
@@ -893,12 +944,488 @@ hrms.time.redirect_new_attendance_form = function (frm) {
 	return true;
 };
 
+hrms.time.show_add_entry_chooser = function (listview, opts) {
+	opts = opts || {};
+	const employee = opts.employee || hrms.time.get_filter_value(listview, "employee");
+	const preset_date =
+		hrms.time.to_date_string(opts.attendance_date) || hrms.time.default_entry_date(listview);
+	const radio_name = `sp-add-entry-type-${Date.now()}`;
+	const clock_icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg>`;
+	const start_parts = hrms.time.to_ampm_parts("09:00");
+	const end_parts = hrms.time.to_ampm_parts("18:00");
+	const titles = {
+		worked: __("Add Working Entry"),
+		absence: __("Add Absence"),
+		adjustment: __("Add Adjustment"),
+		job: __("Add Adjustment"),
+	};
+	const state = {
+		shifts: [],
+		jobs: [],
+		employees: [],
+		types: hrms.time.load_adjust_types(),
+		leave_types: [],
+	};
+
+	const dialog = new frappe.ui.Dialog({
+		title: __("Add Entry"),
+		fields: [{ fieldtype: "HTML", fieldname: "body" }],
+	});
+	dialog.$wrapper.addClass("sp-add-entry-chooser sp-kind-dialog");
+	const $root = $(`
+		<div class="sp-kind">
+			<div class="sp-kind__radios" role="radiogroup" aria-label="${hrms.time.escape_html(__("Entry type"))}">
+				<label class="sp-kind__radio"><input type="radio" name="${radio_name}" value="worked" /> ${hrms.time.escape_html(__("Worked Hours"))}</label>
+				<label class="sp-kind__radio"><input type="radio" name="${radio_name}" value="absence" /> ${hrms.time.escape_html(__("Absence"))}</label>
+				<label class="sp-kind__radio"><input type="radio" name="${radio_name}" value="adjustment" /> ${hrms.time.escape_html(__("Adjustment"))}</label>
+				<label class="sp-kind__radio"><input type="radio" name="${radio_name}" value="job" /> ${hrms.time.escape_html(__("Adjustment (Job&Shift)"))}</label>
+			</div>
+			<div class="sp-kind__pane" hidden></div>
+			<div class="sp-kind__footer">
+				<button type="button" class="sp-kind__primary" data-act="add">${hrms.time.escape_html(__("Add"))}</button>
+				<button type="button" class="sp-kind__primary" data-act="next">${hrms.time.escape_html(__("Add & Next"))}</button>
+				<button type="button" class="sp-kind__cancel" data-act="cancel">${hrms.time.escape_html(__("Cancel"))}</button>
+			</div>
+		</div>
+	`);
+	dialog.fields_dict.body.$wrapper.html($root);
+	dialog.$wrapper.find(".modal-footer").hide();
+
+	const kind = () => $root.find(`input[name="${radio_name}"]:checked`).val() || "";
+	const $pane = () => $root.find(".sp-kind__pane");
+
+	const time_pair = () => `
+		<div class="sp-kind__times">
+			<div class="sp-kind__clock">
+				${hrms.time.entry_time_field_html({
+					label: "",
+					input_class: "sp-entry__start",
+					parts: start_parts,
+					period_label: __("Start time AM or PM"),
+				})}
+				<span class="sp-kind__clock-icon">${clock_icon}</span>
+			</div>
+			<div class="sp-kind__clock">
+				${hrms.time.entry_time_field_html({
+					label: "",
+					input_class: "sp-entry__end",
+					parts: end_parts,
+					period_label: __("End time AM or PM"),
+				})}
+				<span class="sp-kind__clock-icon">${clock_icon}</span>
+			</div>
+			<label class="sp-kind__check">
+				<input type="checkbox" class="sp-kind__working-now" />
+				${hrms.time.escape_html(__("Working Now"))}
+			</label>
+		</div>`;
+
+	const preferred_shift = () => {
+		const row = state.employees.find((item) => item.name === employee);
+		const named = row?.default_shift || "";
+		if (named && state.shifts.some((shift) => shift.name === named)) {
+			return named;
+		}
+		return state.shifts.length === 1 ? state.shifts[0].name : "";
+	};
+
+	const shift_options = () => {
+		const picked = preferred_shift();
+		const rows = [`<option value="">${hrms.time.escape_html("")}</option>`];
+		state.shifts.forEach((row) => {
+			rows.push(
+				`<option value="${hrms.time.escape_html(row.name)}"${
+					row.name === picked ? " selected" : ""
+				}>${hrms.time.escape_html(row.name)}</option>`,
+			);
+		});
+		return rows.join("");
+	};
+
+	const render_pane = () => {
+		const selected = kind();
+		dialog.set_title(titles[selected] || __("Add Entry"));
+		if (!selected) {
+			$pane().attr("hidden", true).empty();
+			return;
+		}
+		let html = "";
+		if (selected === "worked") {
+			html = `
+				<div class="sp-kind__form" data-kind="worked">
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("Shift:"))}</span>
+						<select class="sp-kind__shift">${shift_options()}</select>
+					</label>
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("Date:"))}</span>
+						<input type="date" class="sp-kind__date-input" value="${hrms.time.escape_html(preset_date)}" />
+					</label>
+					<div class="sp-kind__row sp-kind__row--top"><span>${hrms.time.escape_html(__("Time:"))}</span>${time_pair()}</div>
+					<label class="sp-kind__row sp-kind__row--top"><span>${hrms.time.escape_html(__("Comment:"))}</span>
+						<textarea class="sp-kind__comment" rows="4"></textarea>
+					</label>
+				</div>`;
+		} else if (selected === "absence") {
+			const leaves = [`<option value="">${hrms.time.escape_html(__("Absent"))}</option>`];
+			state.leave_types.forEach((name) => {
+				leaves.push(`<option value="${hrms.time.escape_html(name)}">${hrms.time.escape_html(name)}</option>`);
+			});
+			html = `
+				<div class="sp-kind__form" data-kind="absence">
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("From:"))}</span>
+						<input type="date" class="sp-kind__from" value="${hrms.time.escape_html(preset_date)}" />
+					</label>
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("To:"))}</span>
+						<input type="date" class="sp-kind__to" value="${hrms.time.escape_html(preset_date)}" />
+					</label>
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("Absence:"))}</span>
+						<select class="sp-kind__leave">${leaves.join("")}</select>
+					</label>
+					<label class="sp-kind__row sp-kind__row--top"><span>${hrms.time.escape_html(__("Comment:"))}</span>
+						<textarea class="sp-kind__comment" rows="4"></textarea>
+					</label>
+				</div>`;
+		} else if (selected === "adjustment") {
+			const types = state.types
+				.map(
+					(row, index) =>
+						`<option value="${hrms.time.escape_html(row.id)}"${index === 0 ? " selected" : ""}>${hrms.time.escape_html(row.label)}</option>`,
+				)
+				.join("");
+			html = `
+				<div class="sp-kind__form" data-kind="adjustment">
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("Date:"))}</span>
+						<input type="date" class="sp-kind__date-input" value="${hrms.time.escape_html(preset_date)}" />
+					</label>
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("Adjust Type:"))}</span>
+						<span class="sp-kind__inline">
+							<select class="sp-kind__type">${types}</select>
+							<button type="button" class="sp-kind__edit">${hrms.time.escape_html(__("Edit"))}</button>
+						</span>
+					</label>
+					<div class="sp-kind__row"><span>${hrms.time.escape_html(__("Type:"))}</span>
+						<span class="sp-kind__inline">
+							<select class="sp-kind__unit"><option value="Hours">${hrms.time.escape_html(__("Hours"))}</option></select>
+							<select class="sp-kind__direction">
+								<option value="Addition">${hrms.time.escape_html(__("Addition"))}</option>
+								<option value="Deduction">${hrms.time.escape_html(__("Deduction"))}</option>
+							</select>
+							<input type="number" class="sp-kind__hours" min="0.01" step="0.1" value="8.0" />
+						</span>
+					</div>
+					<label class="sp-kind__row sp-kind__row--top"><span>${hrms.time.escape_html(__("Comment:"))}</span>
+						<textarea class="sp-kind__comment" rows="4"></textarea>
+					</label>
+				</div>`;
+		} else {
+			const jobs = state.jobs
+				.map(
+					(row, index) =>
+						`<option value="${hrms.time.escape_html(row.name)}"${index === 0 ? " selected" : ""}>${hrms.time.escape_html(row.name)}</option>`,
+				)
+				.join("");
+			html = `
+				<div class="sp-kind__form" data-kind="job">
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("Date:"))}</span>
+						<input type="date" class="sp-kind__date-input" value="${hrms.time.escape_html(preset_date)}" />
+					</label>
+					<label class="sp-kind__row"><span>${hrms.time.escape_html(__("Job:"))}</span>
+						<select class="sp-kind__job">${jobs || `<option value="">${hrms.time.escape_html(__("No jobs"))}</option>`}</select>
+					</label>
+					<div class="sp-kind__row"><span>${hrms.time.escape_html(__("Hours:"))}</span>
+						<span class="sp-kind__inline">
+							<select class="sp-kind__direction">
+								<option value="Addition">${hrms.time.escape_html(__("Addition"))}</option>
+								<option value="Deduction">${hrms.time.escape_html(__("Deduction"))}</option>
+							</select>
+							<input type="number" class="sp-kind__hours" min="0.01" step="0.01" value="8.00" />
+						</span>
+					</div>
+					<label class="sp-kind__row sp-kind__row--top"><span>${hrms.time.escape_html(__("Comment:"))}</span>
+						<textarea class="sp-kind__comment" rows="4"></textarea>
+					</label>
+				</div>`;
+		}
+		$pane().removeAttr("hidden").html(html);
+		if (selected === "adjustment") {
+			apply_adjust_type($pane().find(".sp-kind__type").val());
+		}
+		if (selected === "worked") {
+			const shift_name = $pane().find(".sp-kind__shift").val();
+			if (shift_name) {
+				apply_shift_times(shift_name);
+			} else {
+				hrms.time.sync_entry_end_after_start($pane());
+			}
+		}
+	};
+
+	const apply_adjust_type = (id) => {
+		const row = state.types.find((item) => String(item.id) === String(id)) || state.types[0];
+		if (!row) {
+			return;
+		}
+		$pane().find(".sp-kind__unit").val(row.unit || "Hours");
+		$pane().find(".sp-kind__direction").val(row.direction || "Addition");
+		$pane().find(".sp-kind__hours").val(flt(row.hours) || 8);
+	};
+
+	const apply_shift_times = (name) => {
+		const shift = state.shifts.find((row) => row.name === name);
+		if (!shift) {
+			return;
+		}
+		const start = hrms.time.to_hhmm(shift.start_time);
+		const end = hrms.time.to_hhmm(shift.end_time);
+		if (start) {
+			hrms.time.write_entry_time($pane().find(".sp-entry__start"), start);
+		}
+		if (end) {
+			hrms.time.write_entry_time($pane().find(".sp-entry__end"), end);
+		}
+		hrms.time.sync_entry_end_after_start($pane());
+	};
+
+	const finish = (add_next, message) => {
+		frappe.show_alert({ message, indicator: "green" });
+		hrms.time.refresh_hours_views(listview);
+		listview?.refresh?.();
+		if (add_next) {
+			$pane().find(".sp-kind__comment").val("");
+			return;
+		}
+		dialog.hide();
+	};
+
+	const submit = (add_next) => {
+		const selected = kind();
+		if (!selected) {
+			frappe.msgprint(__("Choose Worked Hours, Absence, Adjustment, or Adjustment (Job&Shift)."));
+			return;
+		}
+		if (!employee) {
+			frappe.msgprint(__("Select an agent first."));
+			return;
+		}
+		const comment = $pane().find(".sp-kind__comment").val() || "";
+		if (selected === "worked") {
+			const attendance_date = $pane().find(".sp-kind__date-input").val();
+			const working_now = $pane().find(".sp-kind__working-now").is(":checked") ? 1 : 0;
+			const start_time = hrms.time.commit_entry_time($pane().find(".sp-entry__start"));
+			const end_time = working_now
+				? { hhmm: "", invalid: false }
+				: hrms.time.commit_entry_time($pane().find(".sp-entry__end"));
+			const in_time = hrms.time.read_entry_time($pane().find(".sp-entry__start"));
+			const out_time = working_now ? "" : hrms.time.read_entry_time($pane().find(".sp-entry__end"));
+			if (!attendance_date || start_time.invalid || !in_time || (!working_now && (end_time.invalid || !out_time))) {
+				frappe.msgprint(__("Date, start time, and end time are required."));
+				return;
+			}
+			frappe.call({
+				method: "hrms.hr.doctype.attendance.attendance.add_hours_entries",
+				args: {
+					employees: [employee],
+					attendance_date,
+					in_time: hrms.time.to_clock(in_time),
+					out_time: working_now ? null : hrms.time.to_clock(out_time),
+					shift: $pane().find(".sp-kind__shift").val() || null,
+					comment,
+					working_now,
+				},
+				freeze: true,
+				callback(r) {
+					if (r.message) {
+						finish(add_next, __("Entry added"));
+					}
+				},
+			});
+			return;
+		}
+		if (selected === "absence") {
+			const from_date = $pane().find(".sp-kind__from").val();
+			const to_date = $pane().find(".sp-kind__to").val();
+			if (!from_date || !to_date) {
+				frappe.msgprint(__("From and To dates are required."));
+				return;
+			}
+			frappe.call({
+				method: "hrms.hr.doctype.attendance.attendance.add_absence",
+				args: {
+					employee,
+					from_date,
+					to_date,
+					leave_type: $pane().find(".sp-kind__leave").val() || null,
+					comment,
+				},
+				freeze: true,
+				callback(r) {
+					if (r.message) {
+						finish(add_next, r.message.message || __("Absence added"));
+					}
+				},
+			});
+			return;
+		}
+		const attendance_date = $pane().find(".sp-kind__date-input").val();
+		const hours = $pane().find(".sp-kind__hours").val();
+		if (!attendance_date) {
+			frappe.msgprint(__("Date is required."));
+			return;
+		}
+		if (!flt(hours)) {
+			frappe.msgprint(__("Hours cannot be zero."));
+			return;
+		}
+		const job_mode = selected === "job";
+		if (job_mode && !$pane().find(".sp-kind__job").val()) {
+			frappe.msgprint(__("Select a job."));
+			return;
+		}
+		frappe.call({
+			method: "hrms.hr.doctype.attendance.attendance.add_hours_adjustment",
+			args: {
+				employees: JSON.stringify([employee]),
+				attendance_date,
+				mode: job_mode ? "job" : "adjustment",
+				job: job_mode ? $pane().find(".sp-kind__job").val() : "",
+				adjust_type: job_mode ? "" : $pane().find(".sp-kind__type option:selected").text(),
+				direction: $pane().find(".sp-kind__direction").val(),
+				hours,
+				comment,
+			},
+			freeze: true,
+			callback(r) {
+				if (r.message) {
+					finish(add_next, __("Adjustment added"));
+				}
+			},
+		});
+	};
+
+	const bind_kind_dialog = () => {
+	hrms.time.bind_entry_time_fields($root);
+	$root.on("change", `input[name="${radio_name}"]`, render_pane);
+	$root.on("change", ".sp-kind__working-now", function () {
+		const on = $(this).is(":checked");
+		$pane().find(".sp-entry__end").prop("disabled", on);
+		$pane().find(".sp-entry__time-field").eq(1).find(".sp-entry__ampm").prop("disabled", on);
+		$pane().find(".sp-entry__time-field").eq(1).toggleClass("is-disabled", on);
+		if (!on) {
+			hrms.time.sync_entry_end_after_start($pane());
+		}
+	});
+	$root.on("change", ".sp-kind__shift", function () {
+		apply_shift_times($(this).val());
+	});
+	$root.on("change", ".sp-kind__type", function () {
+		apply_adjust_type(this.value);
+	});
+	$root.on("click", "[data-pick='date']", () => {
+		const input = $pane().find(".sp-kind__date-input").get(0);
+		if (input?.showPicker) {
+			input.showPicker();
+		} else {
+			input?.focus();
+		}
+	});
+	$root.on("click", ".sp-kind__edit", () => {
+		const current =
+			state.types.find((row) => String(row.id) === String($pane().find(".sp-kind__type").val())) ||
+			state.types[0] ||
+			hrms.time.default_adjust_types()[0];
+		const editor = new frappe.ui.Dialog({
+			title: __("Edit Adjust Type"),
+			fields: [
+				{ fieldname: "label", label: __("Name"), fieldtype: "Data", reqd: 1, default: current.label },
+				{
+					fieldname: "unit",
+					label: __("Type"),
+					fieldtype: "Select",
+					options: "Hours",
+					default: current.unit || "Hours",
+				},
+				{
+					fieldname: "direction",
+					label: __("Direction"),
+					fieldtype: "Select",
+					options: "Addition\nDeduction",
+					default: current.direction || "Addition",
+				},
+				{ fieldname: "hours", label: __("Hours"), fieldtype: "Float", default: current.hours || 8 },
+			],
+			primary_action_label: __("Save"),
+			primary_action(values) {
+				state.types = state.types.map((row) =>
+					String(row.id) === String(current.id) ? Object.assign({}, row, values) : row,
+				);
+				hrms.time.save_adjust_types(state.types);
+				const $type = $pane().find(".sp-kind__type");
+				$type.html(
+					state.types
+						.map(
+							(row) =>
+								`<option value="${hrms.time.escape_html(row.id)}">${hrms.time.escape_html(row.label)}</option>`,
+						)
+						.join(""),
+				);
+				$type.val(current.id);
+				apply_adjust_type(current.id);
+				editor.hide();
+			},
+		});
+		editor.show();
+	});
+	$root.on("click", "[data-act='add']", () => submit(false));
+	$root.on("click", "[data-act='next']", () => submit(true));
+	$root.on("click", "[data-act='cancel']", () => dialog.hide());
+	};
+
+	dialog.show();
+	hrms.time.mount_dialog_html(dialog, "body", $root);
+	bind_kind_dialog();
+
+	frappe.call({
+		method: "hrms.hr.doctype.attendance.attendance.get_hours_filter_options",
+		callback(r) {
+			const payload = r.message || {};
+			state.shifts = payload.shifts || [];
+			state.employees = payload.employees || [];
+			const seen = new Set();
+			state.jobs = [];
+			(payload.jobs || []).concat(payload.shifts || []).forEach((row) => {
+				if (row?.name && !seen.has(row.name)) {
+					seen.add(row.name);
+					state.jobs.push(row);
+				}
+			});
+			if (kind()) {
+				render_pane();
+			}
+		},
+	});
+	frappe.call({
+		method: "frappe.client.get_list",
+		args: {
+			doctype: "Leave Type",
+			fields: ["name"],
+			limit_page_length: 100,
+			order_by: "name asc",
+		},
+		callback(r) {
+			state.leave_types = (r.message || []).map((row) => row.name).filter(Boolean);
+			if (kind() === "absence") {
+				render_pane();
+			}
+		},
+	});
+};
+
 hrms.time.show_add_entry_dialog = function (listview, opts) {
 	opts = opts || {};
 	if ($(document).find(".modal.sp-entry-dialog.show").length) {
 		return;
 	}
 	const preset_employee = opts.employee || hrms.time.get_filter_value(listview, "employee");
+	const single_employee = Boolean(opts.single_employee && preset_employee);
 	const preset_department = opts.department || hrms.time.get_filter_value(listview, "department") || "";
 	const preset_date =
 		hrms.time.to_date_string(opts.attendance_date) || hrms.time.default_entry_date(listview);
@@ -915,6 +1442,9 @@ hrms.time.show_add_entry_dialog = function (listview, opts) {
 		fields: [{ fieldtype: "HTML", fieldname: "entry_body" }],
 	});
 	dialog.$wrapper.addClass("sp-entry-dialog");
+	if (single_employee) {
+		dialog.$wrapper.addClass("sp-entry-dialog--single");
+	}
 
 	const $root = $(`
 		<div class="sp-entry-shell">
@@ -1156,6 +1686,10 @@ hrms.time.show_add_entry_dialog = function (listview, opts) {
 				hrms.time.refresh_hours_views(listview);
 				if (add_next) {
 					$root.find(".sp-entry__comment").val("");
+					if (single_employee && opts.add_next) {
+						dialog.hide();
+						hrms.time.show_add_entry_dialog(listview, opts);
+					}
 					return;
 				}
 				dialog.hide();
@@ -1250,8 +1784,20 @@ hrms.time.show_add_entry_dialog = function (listview, opts) {
 				}
 			}
 			hrms.time.sync_entry_end_after_start($root);
-			render_users();
-			render_selected();
+			if (single_employee) {
+				state.selected.clear();
+				state.selected.add(preset_employee);
+				$root.find(".sp-entry__col--users").attr("hidden", true);
+				const label = state.employees.find((row) => row.name === preset_employee);
+				$root.find(".sp-entry__picked").html(
+					`<div class="sp-entry__picked-item sp-entry__picked-item--solo">${hrms.time.escape_html(
+						label ? hrms.time.employee_label(label) : preset_employee,
+					)}</div>`,
+				);
+			} else {
+				render_users();
+				render_selected();
+			}
 		},
 	});
 };
@@ -1403,7 +1949,10 @@ hrms.time.show_edit_entry_dialog = function (listview, name, pair = {}) {
 	});
 };
 
-hrms.time.show_add_absence_dialog = function (listview) {
+hrms.time.show_add_absence_dialog = function (listview, opts) {
+	opts = opts || {};
+	const locked_employee =
+		opts.single_employee && (opts.employee || hrms.time.get_filter_value(listview, "employee"));
 	const dialog = new frappe.ui.Dialog({
 		title: __("Add Absence"),
 		fields: [
@@ -1413,7 +1962,8 @@ hrms.time.show_add_absence_dialog = function (listview) {
 				fieldtype: "Link",
 				options: "Employee",
 				reqd: 1,
-				default: hrms.time.get_filter_value(listview, "employee") || undefined,
+				default: locked_employee || hrms.time.get_filter_value(listview, "employee") || undefined,
+				read_only: locked_employee ? 1 : 0,
 			},
 			{
 				fieldname: "from_date",
@@ -1487,16 +2037,20 @@ hrms.time.option_html = function (value, label, selected) {
 	)}</option>`;
 };
 
-hrms.time.show_add_adjustment_dialog = function (listview) {
+hrms.time.show_add_adjustment_dialog = function (listview, opts) {
+	opts = opts || {};
 	const today = frappe.datetime.get_today();
 	const date_filter = hrms.time.get_filter_value(listview, "attendance_date");
 	let default_date = today;
-	if (Array.isArray(date_filter) && date_filter[0]) {
+	if (opts.attendance_date) {
+		default_date = hrms.time.to_date_string(opts.attendance_date);
+	} else if (Array.isArray(date_filter) && date_filter[0]) {
 		default_date = String(date_filter[0]).slice(0, 10);
 	} else if (typeof date_filter === "string" && date_filter) {
 		default_date = date_filter.slice(0, 10);
 	}
-	const preselect_employee = hrms.time.get_filter_value(listview, "employee");
+	const preselect_employee = opts.employee || hrms.time.get_filter_value(listview, "employee");
+	const lock_employee = Boolean(opts.single_employee && preselect_employee);
 	const preselect_department = hrms.time.get_filter_value(listview, "department") || "";
 	const radio_name = `sp-adj-mode-${Date.now()}`;
 	const calendar_icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
@@ -1507,6 +2061,9 @@ hrms.time.show_add_adjustment_dialog = function (listview) {
 		fields: [{ fieldtype: "HTML", fieldname: "layout" }],
 	});
 	dialog.$wrapper.addClass("sp-adj-modal");
+	if (lock_employee) {
+		dialog.$wrapper.addClass("sp-adj-modal--single");
+	}
 	dialog.fields_dict.layout.$wrapper.html(`
 		<div class="sp-adj">
 			<div class="sp-adj__cols">
@@ -1806,6 +2363,15 @@ hrms.time.show_add_adjustment_dialog = function (listview) {
 				$job.append(hrms.time.option_html("", __("No jobs"), true));
 			}
 			render_users();
+			if (lock_employee) {
+				$root.find(".sp-adj__col--users").attr("hidden", true);
+				$users.find(`.sp-adj__user input[value="${preselect_employee}"]`).prop("checked", true);
+				update_preview();
+			}
+			if (opts.adjustment_mode === "job") {
+				$root.find(`input[name="${radio_name}"][value="job"]`).prop("checked", true);
+				set_mode();
+			}
 		},
 	});
 };

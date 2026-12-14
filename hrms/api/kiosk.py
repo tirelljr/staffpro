@@ -346,6 +346,10 @@ def clock(
 	doc.time = belize_now()
 	doc.log_type = action
 	doc.device_id = workstation_id or None
+	if doc.meta.has_field("client_ip"):
+		doc.client_ip = ip or None
+	if doc.meta.has_field("clock_method"):
+		doc.clock_method = "Kiosk"
 	if latitude not in (None, ""):
 		doc.latitude = flt(latitude)
 	if longitude not in (None, ""):

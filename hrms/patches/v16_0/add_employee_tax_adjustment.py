@@ -35,8 +35,9 @@ def execute():
 	workspace["sidebar_items"] = apply_icons_to_rows(
 		[dict(row) for row in workspace.get("sidebar_items") or []]
 	)
-	if frappe.db.exists("Workspace", "SS and Taxes"):
-		frappe.delete_doc("Workspace", "SS and Taxes", force=1, ignore_permissions=True)
+	from hrms.patches.patch_utils import delete_public_workspace
+
+	delete_public_workspace("SS and Taxes")
 	_import_doc(workspace, "Workspace")
 
 	if frappe.db.table_exists("Workspace Sidebar"):

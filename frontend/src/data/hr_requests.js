@@ -3,9 +3,14 @@ import { createResource } from "frappe-ui"
 import { createEmployeeScopedResource, employeeResource } from "./employee"
 
 export const JOB_LETTER_READY_STATUSES = ["Resolved", "Approved"]
+const JOB_LETTER_HIDDEN_STATUSES = ["Rejected", "Cancelled"]
 
 export function canDownloadJobLetter(doc) {
-	return doc?.request_type === "Job Letter" && JOB_LETTER_READY_STATUSES.includes(doc?.status)
+	return (
+		doc?.request_type === "Job Letter" &&
+		Boolean(doc?.name) &&
+		!JOB_LETTER_HIDDEN_STATUSES.includes(doc?.status)
+	)
 }
 
 const transformRequestData = (data) => {
@@ -72,5 +77,9 @@ export const hrRequestTypes = createResource({
 })
 
 export const approvedJobLetters = computed(() =>
-	(myJobLetters.data || []).filter((request) => canDownloadJobLetter(request))
+	(myJobLetters.data || []).filter(
+		(request) =>
+			request?.request_type === "Job Letter" &&
+			JOB_LETTER_READY_STATUSES.includes(request?.status)
+	)
 )

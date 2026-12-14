@@ -54,7 +54,7 @@ const tabItems = [
 	},
 	{
 		icon: SalaryIcon,
-		title: __("Salary"),
+		title: __("Paystubs"),
 		route: "/dashboard/salary-slips",
 	},
 ]

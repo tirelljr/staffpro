@@ -11,7 +11,7 @@
    "icon": "user",
    "link_to": "People",
    "link_type": "Sidebar",
-   "title": "People"
+   "title": "Users"
   },
   {
    "added": 0,
@@ -27,7 +27,7 @@
    "icon": "coins",
    "link_to": "Pay",
    "link_type": "Sidebar",
-   "title": "Payroll"
+   "title": "Pay"
   },
   {
    "added": 0,
@@ -78,7 +78,7 @@
    "title": "Admin"
   }
  ],
- "modified": "2026-09-30 02:26:08.312164",
+ "modified": "2026-12-13 20:46:37.708823",
  "modified_by": "Administrator",
  "name": "hrms",
  "owner": "Administrator",

@@ -96,17 +96,26 @@
 						{{ __("Submit for approval") }}
 					</Button>
 
-					<template v-else-if="letter.status === 'Resolved' && letter.request_type === 'Job Letter'">
-						<Button variant="solid" class="w-full py-5 text-base" @click="downloadLetter">
+					<template v-else-if="letter.request_type === 'Job Letter' && !['Rejected', 'Cancelled'].includes(letter.status)">
+						<Button variant="solid" class="w-full py-5 text-base" :loading="downloading" @click="downloadLetter">
 							{{ __("Download PDF") }}
 						</Button>
-						<Button variant="subtle" class="w-full py-5 text-base" :loading="printing" @click="askForPrint">
+						<Button
+							v-if="letter.status === 'Resolved'"
+							variant="subtle"
+							class="w-full py-5 text-base"
+							:loading="printing"
+							@click="askForPrint"
+						>
 							{{ __("Request office print") }}
 						</Button>
+						<p v-if="letter.status !== 'Resolved'" class="text-sm text-gray-500">
+							{{ __("The PDF is saved under My Documents. Staff still need to approve it before it is final.") }}
+						</p>
 					</template>
 
 					<p v-else-if="props.id" class="text-sm text-gray-500">
-						{{ __("Staff will review this letter. You can download it after it is approved.") }}
+						{{ __("This letter is no longer available for download.") }}
 					</p>
 				</div>
 			</div>
@@ -121,6 +130,7 @@ import { computed, inject, ref, watch } from "vue"
 import { useRouter } from "vue-router"
 
 import { myHRRequests, myJobLetters } from "@/data/hr_requests"
+import { downloadApiPdf } from "@/utils/commonUtils"
 
 const props = defineProps({
 	id: {
@@ -138,6 +148,7 @@ const yearlySalary = ref(null)
 const biweeklySalary = ref(null)
 const submitting = ref(false)
 const printing = ref(false)
+const downloading = ref(false)
 const previewHtml = ref("")
 const letter = ref({})
 
@@ -226,9 +237,26 @@ async function submitLetter() {
 	}
 }
 
-function downloadLetter() {
-	const url = `/api/method/hrms.hr.job_letter.download_letter_pdf?name=${encodeURIComponent(letter.value.name)}`
-	window.open(url, "_blank")
+async function downloadLetter() {
+	if (!letter.value?.name) return
+	downloading.value = true
+	try {
+		await downloadApiPdf(
+			"hrms.hr.job_letter.download_letter_pdf",
+			{ name: letter.value.name },
+			"Job Letter.pdf"
+		)
+	} catch (error) {
+		toast({
+			title: __("Download failed"),
+			text: error?.message || __("Could not download the job letter."),
+			icon: "alert-circle",
+			position: "bottom-center",
+			iconClasses: "text-red-500",
+		})
+	} finally {
+		downloading.value = false
+	}
 }
 
 async function askForPrint() {

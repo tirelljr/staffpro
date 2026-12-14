@@ -1117,6 +1117,7 @@ const SUBMENU_ICONS = {
 	offboarding: "user-round-minus",
 	"concerns & escalations": "user-lock",
 	"clock in/out": "pointer",
+	"punch audit": "map-pin",
 	"schedule correction": "calendar-check",
 	"shift swap": "bell-dot",
 	"bulk attendance": "wrench",
@@ -1131,6 +1132,7 @@ const SUBMENU_ICONS = {
 	"offer letters": "user-round-check",
 	"qa feedback": "trending-up",
 	"run payroll": "banknote-arrow-up",
+	paystubs: "wallet",
 	"pay stubs": "wallet",
 	"current pay stubs": "wallet",
 	"past pay stubs": "archive",
@@ -1695,7 +1697,7 @@ const EMPLOYEE_ROSTER_KEY = "staff_pro_employee_roster";
 function employee_roster_mode(label) {
 	const key = (label || "").trim().toLowerCase();
 	if (key === "floor workers") return "floor";
-	if (key === "agents") return "all";
+	if (key === "agents") return "agents";
 	return "";
 }
 
@@ -1717,15 +1719,14 @@ function open_employee_roster(mode) {
 	} catch (err) {
 		/* ignore */
 	}
-	frappe.route_options = mode === "floor" ? { is_floor_worker: 1 } : {};
+	const floor = mode === "floor";
+	frappe.route_options = { is_floor_worker: floor ? 1 : 0 };
 
 	const route = frappe.get_route() || [];
 	const on_list = route[0] === "List" && route[1] === "Employee";
 	if (on_list && window.cur_list?.doctype === "Employee" && window.cur_list.filter_area) {
 		window.cur_list.filter_area.remove("is_floor_worker");
-		if (mode === "floor") {
-			window.cur_list.filter_area.add([["Employee", "is_floor_worker", "=", 1]]);
-		}
+		window.cur_list.filter_area.add([["Employee", "is_floor_worker", "=", floor ? 1 : 0]]);
 		window.cur_list.refresh();
 		return;
 	}
@@ -2572,11 +2573,14 @@ function refresh_staff_pro_dock_shortcuts() {
 }
 
 const DOCK_LABELS = {
-	pay: "Payroll",
+	people: "Users",
+	users: "Users",
+	pay: "Pay",
 };
 
 const DOCK_ICONS = {
 	people: "/assets/hrms/images/integrations/teams.svg",
+	users: "/assets/hrms/images/integrations/teams.svg",
 	pay: "coins",
 	payroll: "coins",
 	"ss and taxes": "/assets/hrms/images/belize-ssb-logo.png",

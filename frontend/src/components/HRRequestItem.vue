@@ -37,9 +37,7 @@ import { Badge, Button, FeatherIcon } from "frappe-ui"
 import ListItem from "@/components/ListItem.vue"
 import RequestIcon from "@/components/icons/RequestIcon.vue"
 import { canDownloadJobLetter } from "@/data/hr_requests"
-import { useDownloadPDF } from "@/utils/commonUtils"
-
-const { downloadPDF } = useDownloadPDF()
+import { downloadApiPdf } from "@/utils/commonUtils"
 
 const props = defineProps({
 	doc: {
@@ -62,12 +60,11 @@ const status = computed(() => {
 const showDownload = computed(() => canDownloadJobLetter(props.doc))
 
 function downloadLetter() {
-	downloadPDF({
-		doctype: "HR Request",
-		docname: props.doc.name,
-		filename: props.doc.subject || props.doc.name,
-		print_format: "Job Letter",
-	})
+	downloadApiPdf(
+		"hrms.hr.job_letter.download_letter_pdf",
+		{ name: props.doc.name },
+		props.doc.subject || "Job Letter.pdf"
+	)
 }
 
 const colorMap = {

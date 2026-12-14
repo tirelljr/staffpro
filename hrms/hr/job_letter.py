@@ -657,9 +657,14 @@ def get_letter_preview(name: str) -> dict:
 def download_letter_pdf(name: str):
 	"""Open the letter as the Staff Pro letterhead PDF."""
 	doc = frappe.get_doc("HR Request", name)
-	doc.check_permission("read")
 	if doc.request_type not in {JOB_LETTER, OFFICE_PRINT}:
 		frappe.throw(_("This request is not a job letter."))
+	if doc.request_type == JOB_LETTER and doc.status in {"Cancelled", "Rejected"}:
+		frappe.throw(_("This letter is not available for download."))
+	if get_session_employee() != doc.employee and not _can_edit_letter():
+		frappe.throw(_("You can only download your own letter."), frappe.PermissionError)
+	if get_session_employee() != doc.employee:
+		doc.check_permission("read")
 	from frappe.utils.pdf import get_pdf
 
 	frappe.local.response.filename = _pdf_filename(doc)
@@ -770,47 +775,79 @@ def review_job_letter(name: str, action: str, comment: str = "") -> dict:
 	return _public_letter(doc)
 
 
-def file_approved_letter(doc) -> str | None:
-	"""Store the approved letter PDF in the agent's Job Letter folder."""
-	if doc.request_type != JOB_LETTER or doc.status != "Resolved":
+def file_job_letter_document(doc) -> str | None:
+	"""Store the letter PDF in the agent's Job Letter folder once it is requested."""
+	if doc.request_type != JOB_LETTER or doc.status in {"Cancelled", "Rejected"}:
 		return None
-	if doc.get("letter_document") and frappe.db.exists("Agent Document", doc.letter_document):
-		return doc.letter_document
 	if not doc.letter_html or not doc.employee:
 		return None
+	existing = doc.get("letter_document")
+	if existing and not frappe.db.exists("Agent Document", existing):
+		existing = None
 	agent_doc = None
+	created = False
 	try:
 		seed_document_categories()
 		pdf = _pdf_bytes(doc)
 		filename = _pdf_filename(doc)
-		agent_doc = frappe.get_doc(
-			{
-				"doctype": "Agent Document",
-				"employee": doc.employee,
-				"category": JOB_LETTER_CATEGORY,
-				"file_name": filename,
-				"notes": _("Approved job letter {0}").format(doc.name),
-				"hr_request": doc.name,
-				"uploaded_by": frappe.session.user,
-				"uploaded_on": now_datetime(),
-			}
-		)
-		agent_doc.flags.ignore_permissions = True
-		agent_doc.flags.ignore_mandatory = True
-		agent_doc.insert(ignore_permissions=True)
+		notes = f"Job letter {doc.name}"
+		if not existing:
+			agent_doc = frappe.get_doc(
+				{
+					"doctype": "Agent Document",
+					"employee": doc.employee,
+					"category": JOB_LETTER_CATEGORY,
+					"file_name": filename,
+					"notes": notes,
+					"hr_request": doc.name,
+					"uploaded_by": frappe.session.user,
+					"uploaded_on": now_datetime(),
+				}
+			)
+			agent_doc.flags.ignore_permissions = True
+			agent_doc.flags.ignore_mandatory = True
+			agent_doc.insert(ignore_permissions=True)
+			existing = agent_doc.name
+			created = True
 		from hrms.hr.agent_filesystem import ensure_category_folder
 
 		folder = ensure_category_folder(doc.employee, JOB_LETTER_CATEGORY)
-		save_file(filename, pdf, "Agent Document", agent_doc.name, folder=folder, is_private=1, df="file")
-		agent_doc.reload()
-		frappe.db.set_value("HR Request", doc.name, "letter_document", agent_doc.name, update_modified=False)
-		doc.letter_document = agent_doc.name
-		return agent_doc.name
+		save_file(filename, pdf, "Agent Document", existing, folder=folder, is_private=1, df="file")
+		_drop_older_letter_files(existing)
+		frappe.db.set_value(
+			"Agent Document",
+			existing,
+			{"file_name": filename, "notes": notes, "hr_request": doc.name},
+			update_modified=False,
+		)
+		frappe.db.set_value("HR Request", doc.name, "letter_document", existing, update_modified=False)
+		doc.letter_document = existing
+		return existing
 	except Exception:
-		if agent_doc and agent_doc.name and not agent_doc.get("file"):
-			frappe.delete_doc("Agent Document", agent_doc.name, ignore_permissions=True, force=True)
+		if created and existing and not frappe.db.get_value("Agent Document", existing, "file"):
+			frappe.delete_doc("Agent Document", existing, ignore_permissions=True, force=True)
+			existing = None
 		frappe.log_error(title="Job letter PDF", message=frappe.get_traceback())
-		return None
+		return existing
+
+
+def file_approved_letter(doc) -> str | None:
+	"""Store the letter PDF. Kept for callers that file a letter after approval."""
+	return file_job_letter_document(doc)
+
+
+def _drop_older_letter_files(agent_doc_name: str) -> None:
+	current = frappe.db.get_value("Agent Document", agent_doc_name, "file")
+	if not current:
+		return
+	for name in frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": "Agent Document", "attached_to_name": agent_doc_name, "is_folder": 0},
+		pluck="name",
+	):
+		if frappe.db.get_value("File", name, "file_url") == current:
+			continue
+		frappe.delete_doc("File", name, ignore_permissions=True, force=True)
 
 
 def sync_print_format() -> None:

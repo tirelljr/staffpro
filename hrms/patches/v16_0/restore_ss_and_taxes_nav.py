@@ -54,8 +54,9 @@ def _sync_from_fixture(doctype: str, fixture_path: str):
 
 
 def execute():
-	if frappe.db.exists("Workspace", "SS and Taxes"):
-		frappe.delete_doc("Workspace", "SS and Taxes", force=1, ignore_permissions=True)
+	from hrms.patches.patch_utils import delete_public_workspace
+
+	delete_public_workspace("SS and Taxes")
 	if frappe.db.table_exists("Workspace Sidebar") and frappe.db.exists("Workspace Sidebar", "SS and Taxes"):
 		frappe.delete_doc("Workspace Sidebar", "SS and Taxes", force=1, ignore_permissions=True)
 

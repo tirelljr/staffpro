@@ -1,0 +1,35 @@
+{
+ "content": null,
+ "creation": "2026-12-13 12:40:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-13 12:40:00.000000",
+ "modified_by": "Administrator",
+ "module": "HR",
+ "name": "list-view",
+ "owner": "Administrator",
+ "page_name": "list-view",
+ "roles": [
+  {
+   "role": "HR User"
+  },
+  {
+   "role": "HR Manager"
+  },
+  {
+   "role": "HR Assistant"
+  },
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Employee"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "List View"
+}

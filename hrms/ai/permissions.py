@@ -85,6 +85,7 @@ NAV_ACCESS = {
 	"attendance": {"flags": ("see_attendance",), "perms": (("Attendance", "read"),)},
 	"hours": {"flags": ("see_attendance",), "perms": (("Attendance", "read"),)},
 	"who_is_in": {"flags": ("see_attendance",)},
+	"punch_audit": {"flags": ("see_attendance",)},
 	"time_clock_adjustments": {"flags": ("see_time_clock",)},
 	"paid_time_off": {"flags": ("see_paid_time_off",)},
 	"overtime": {"flags": ("see_overtime",), "perms": (("Overtime Slip", "read"),)},

@@ -18,11 +18,14 @@ frappe.listview_settings["Employee"] = Object.assign({}, existing_employee_listv
 		ensure_employee_image_fields(listview);
 		setup_employee_bulk_delete(listview);
 		apply_employee_roster_filter(listview);
+		set_add_agent_action(listview);
 	},
 	refresh(listview) {
 		existing_refresh?.(listview);
 		hide_employee_list_menu(listview);
 		ensure_employee_image_fields(listview);
+		apply_employee_roster_filter(listview);
+		set_add_agent_action(listview);
 	},
 });
 
@@ -33,6 +36,10 @@ if (typeof frappe.ready === "function") {
 		patch_employee_image_view();
 		patch_employee_list_args();
 	});
+}
+
+function set_add_agent_action(listview) {
+	listview.page.set_primary_action(__("Add Agent"), () => hrms.desk_simple.open_add_agent(), "add");
 }
 
 function is_field_pair(value) {
@@ -120,18 +127,28 @@ function setup_employee_bulk_delete(listview) {
 	});
 }
 
-function apply_employee_roster_filter(listview) {
-	if (!listview?.filter_area) return;
+function employee_roster_shows_floor_workers() {
 	let mode = "";
 	try {
 		mode = sessionStorage.getItem("staff_pro_employee_roster") || "";
 	} catch (err) {
 		mode = "";
 	}
-	if (mode !== "floor" && mode !== "all") return;
-	listview.filter_area.remove("is_floor_worker");
-	if (mode === "floor") {
-		listview.filter_area.add([["Employee", "is_floor_worker", "=", 1]]);
+	return mode === "floor";
+}
+
+function apply_employee_roster_filter(listview) {
+	if (!listview?.filter_area || listview._sp_roster_filter_applying) return;
+	const want = employee_roster_shows_floor_workers() ? 1 : 0;
+	const existing = (listview.filter_area.get?.() || []).find((row) => row[1] === "is_floor_worker");
+	if (existing && existing[2] === "=" && cint(existing[3]) === want) return;
+
+	listview._sp_roster_filter_applying = true;
+	try {
+		listview.filter_area.remove("is_floor_worker");
+		listview.filter_area.add([["Employee", "is_floor_worker", "=", want]]);
+	} finally {
+		listview._sp_roster_filter_applying = false;
 	}
 }
 

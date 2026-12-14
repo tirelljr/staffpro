@@ -36,7 +36,11 @@ def get_employee_overtime_threshold(employee: str) -> float:
 	return flt(global_threshold)
 
 
-def get_overtime_pay_multiplier() -> float:
+def get_overtime_pay_multiplier(employee: str | None = None) -> float:
+	if employee and frappe.get_meta("Employee").has_field("overtime_pay_multiplier"):
+		agent_rate = frappe.db.get_value("Employee", employee, "overtime_pay_multiplier")
+		if agent_rate not in (None, "") and flt(agent_rate) > 0:
+			return flt(agent_rate)
 	value = None
 	if frappe.get_meta("HR Settings").has_field("overtime_pay_multiplier"):
 		value = frappe.db.get_single_value("HR Settings", "overtime_pay_multiplier")

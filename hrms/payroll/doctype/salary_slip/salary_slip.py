@@ -1038,6 +1038,14 @@ class SalarySlip(TransactionBase):
 		self.set_net_pay()
 		if not skip_tax_breakup_computation:
 			self.compute_income_tax_breakup()
+		self.apply_belize_paye()
+
+	def apply_belize_paye(self):
+		"""Withhold Belize PAYE for this paycheck and include it in net pay."""
+		from hrms.regional.belize.utils import apply_income_tax
+
+		apply_income_tax(self)
+		self.set_net_pay()
 
 	@hrms.allow_regional
 	def apply_regional_deductions(self):
@@ -1077,10 +1085,13 @@ class SalarySlip(TransactionBase):
 			return
 
 		regular_hours, overtime_hours, holiday_pay, bonus = _hourly_inputs_for_slip(self)
+		from hrms.hr.doctype.overtime_slip.overtime_slip import get_overtime_pay_multiplier
+
 		basic = compute_hourly_gross_pay(
 			regular_hours=regular_hours,
 			overtime_hours=overtime_hours,
 			hourly_rate=self.hour_rate,
+			overtime_multiplier=get_overtime_pay_multiplier(self.employee),
 		)
 		_set_hourly_earning_amount(self, HOURLY_BASIC_COMPONENT, basic)
 		if holiday_pay:

@@ -169,6 +169,27 @@ class TestHRRequest(HRMSTestSuite):
 		frappe.set_user("Administrator")
 		reject_agent_job_letter_attachment(attachment)
 
+	def test_requested_letter_is_stored_for_the_agent(self):
+		from hrms.hr.agent_filesystem import get_my_filesystem
+		from hrms.hr.job_letter import submit_job_letter
+
+		employee = self._make_agent("hrreq.docs@example.com")
+		self._set_letter_profile(employee.name)
+		frappe.set_user(employee.user_id)
+		with patch("hrms.hr.job_letter._pdf_bytes", return_value=b"%PDF-1.4"):
+			created = submit_job_letter("Belize Bank", "Belize City")
+		self.assertEqual(created["status"], "Open")
+		self.assertTrue(created["letter_document"])
+		stored = frappe.get_doc("Agent Document", created["letter_document"])
+		self.assertEqual(stored.category, "Job Letter")
+		self.assertEqual(stored.hr_request, created["name"])
+		self.assertTrue(stored.file)
+
+		mine = get_my_filesystem()
+		letters = next(row for row in mine["categories"] if row["name"] == "Job Letter")
+		match = next(row for row in letters["files"] if row.get("hr_request") == created["name"])
+		self.assertFalse(match["can_delete"])
+
 	def test_approve_files_letter_and_office_print(self):
 		from hrms.hr.job_letter import request_office_print, review_job_letter
 

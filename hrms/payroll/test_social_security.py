@@ -57,6 +57,7 @@ class TestSocialSecurityCalculator(unittest.TestCase):
 
 	def test_contribution_weeks(self):
 		self.assertEqual(contribution_weeks("Weekly", "2026-05-04", "2026-05-10"), 1)
+		self.assertEqual(contribution_weeks("Fortnightly", "2026-12-10", "2026-12-16"), 2)
 		self.assertAlmostEqual(contribution_weeks("Monthly", "2026-05-01", "2026-05-31"), 31 / 7)
 
 	def test_age_and_injury_only(self):

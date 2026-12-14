@@ -190,11 +190,9 @@ import { getCompanyCurrency } from "@/data/currencies"
 import { settings } from "@/data/settings"
 import { canDownloadJobLetter } from "@/data/hr_requests"
 import { formatCurrency } from "@/utils/formatters"
-import { useDownloadPDF } from "@/utils/commonUtils"
+import { downloadApiPdf } from "@/utils/commonUtils"
 
 import useWorkflow from "@/composables/workflow"
-
-const { downloadPDF } = useDownloadPDF()
 
 const __ = inject("$translate")
 
@@ -360,12 +358,11 @@ const canDownloadLetter = computed(() =>
 
 function downloadLetter() {
 	const doc = document?.doc || props.modelValue
-	downloadPDF({
-		doctype: "HR Request",
-		docname: doc.name,
-		filename: doc.subject || doc.name,
-		print_format: "Job Letter",
-	})
+	downloadApiPdf(
+		"hrms.hr.job_letter.download_letter_pdf",
+		{ name: doc.name },
+		doc.subject || "Job Letter.pdf"
+	)
 }
 
 const openFormView = () => {

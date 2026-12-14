@@ -1,5 +1,39 @@
 import { toast } from "frappe-ui"
 
+export async function downloadApiPdf(method, params, filename) {
+	const headers = {
+		"X-Frappe-Site-Name": window.location.hostname,
+		"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+	}
+	if (window.csrf_token) {
+		headers["X-Frappe-CSRF-Token"] = window.csrf_token
+	}
+
+	const response = await fetch(`/api/method/${method}`, {
+		method: "POST",
+		credentials: "same-origin",
+		headers,
+		body: new URLSearchParams(params),
+	})
+	const blob = await response.blob()
+	const contentType = `${response.headers.get("Content-Type") || ""} ${blob.type}`.toLowerCase()
+	if (!response.ok || contentType.includes("text/html") || contentType.includes("application/json")) {
+		throw new Error("Could not download the PDF.")
+	}
+
+	const disposition = response.headers.get("Content-Disposition") || ""
+	const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i)
+	const downloadName = match ? decodeURIComponent(match[1] || match[2]) : filename || "document.pdf"
+	const url = URL.createObjectURL(blob)
+	const link = document.createElement("a")
+	link.href = url
+	link.download = downloadName
+	document.body.appendChild(link)
+	link.click()
+	link.remove()
+	setTimeout(() => URL.revokeObjectURL(url), 1500)
+}
+
 export function useDownloadPDF() {
 	async function downloadPDF({ doctype, docname, filename = null, print_format = null }) {
 		

@@ -27,7 +27,7 @@
 					<p class="text-sm text-gray-500">
 						{{
 							__(
-								"Upload social security, tax forms, job letters, bank declarations, IDs, writeups, and other documents."
+								"Paystub PDFs and requested job letters are saved here, along with social security, tax forms, bank declarations, IDs, and writeups."
 							)
 						}}
 					</p>
@@ -59,12 +59,17 @@
 					<p v-if="active.description" class="text-sm text-gray-500">
 						{{ active.description }}
 					</p>
+					<p v-if="!files.length && emptyCategoryMessage" class="mt-3 text-sm text-gray-500">
+						{{ emptyCategoryMessage }}
+					</p>
 					<FileUploaderView
 						:model-value="files"
+						:allow-upload="selected !== 'Paystubs'"
 						:allow-print="selected === 'Job Letter'"
 						@handle-file-select="onSelect"
 						@handle-file-delete="onDelete"
 						@request-print="onPrint"
+						@download="onDownload"
 					/>
 				</div>
 			</div>
@@ -80,6 +85,7 @@ import { useRouter } from "vue-router"
 
 import FileUploaderView from "@/components/FileUploaderView.vue"
 import { FileAttachment } from "@/composables"
+import { downloadApiPdf } from "@/utils/commonUtils"
 
 const __ = inject("$translate")
 const employee = inject("$employee")
@@ -104,6 +110,12 @@ const files = computed(() =>
 		file_url: file.file_url || file.file,
 	}))
 )
+const emptyCategoryMessage = computed(() => {
+	if (files.value.length) return ""
+	if (selected.value === "Paystubs") return __("Paystubs appear here after payroll is submitted.")
+	if (selected.value === "Job Letter") return __("Your job letter appears here after you request one.")
+	return ""
+})
 
 function fileCountLabel(count) {
 	const total = Number(count) || 0
@@ -137,6 +149,37 @@ async function onSelect(event) {
 		}
 	}
 	await filesystem.reload()
+}
+
+async function onDownload(file) {
+	try {
+		if (file?.salary_slip) {
+			await downloadApiPdf(
+				"hrms.payroll.paystub.download_paystub",
+				{ name: file.salary_slip },
+				file.file_name
+			)
+			await filesystem.reload()
+			return
+		}
+		if (file?.hr_request) {
+			await downloadApiPdf(
+				"hrms.hr.job_letter.download_letter_pdf",
+				{ name: file.hr_request },
+				file.file_name || "Job Letter.pdf"
+			)
+			await filesystem.reload()
+			return
+		}
+	} catch (error) {
+		toast({
+			title: __("Download failed"),
+			text: error?.message || __("Could not download the PDF."),
+			icon: "alert-circle",
+			position: "bottom-center",
+			iconClasses: "text-red-500",
+		})
+	}
 }
 
 async function onPrint(file) {

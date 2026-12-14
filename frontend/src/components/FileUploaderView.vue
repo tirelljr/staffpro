@@ -1,6 +1,6 @@
 <template>
 	<div class="flex flex-col gap-3 py-4">
-		<label class="file-select">
+		<label v-if="allowUpload" class="file-select">
 			<h2 class="text-base font-semibold text-gray-800 pb-4">{{ __("Attachments") }} </h2>
 			<div class="select-button cursor-pointer">
 				<div
@@ -36,12 +36,12 @@
 							{{ file.file_name || file.name }}
 						</span>
 						<button
-							v-if="allowPrint && file.file_url"
+							v-if="canDownload(file)"
 							type="button"
 							class="shrink-0 text-gray-700 underline"
 							@click.stop="downloadFile(file)"
 						>
-							{{ __("Download") }}
+							{{ file.salary_slip || file.hr_request || file.file_format === "PDF" ? __("Download PDF") : __("Download") }}
 						</button>
 						<button
 							v-if="allowPrint && file.hr_request"
@@ -121,14 +121,26 @@ const props = defineProps({
 		type: Boolean,
 		default: false,
 	},
+	allowUpload: {
+		type: Boolean,
+		default: true,
+	},
 })
 let showDialog = ref(false)
 let showPreviewModal = ref(false)
 let selectedFile = ref({})
 
-const emit = defineEmits(["handle-file-select", "handle-file-delete", "request-print"])
+const emit = defineEmits(["handle-file-select", "handle-file-delete", "request-print", "download"])
+
+function canDownload(file) {
+	return Boolean(file?.salary_slip || file?.hr_request || file?.file_url)
+}
 
 function downloadFile(file) {
+	if (file?.salary_slip || file?.hr_request) {
+		emit("download", file)
+		return
+	}
 	if (!file?.file_url) return
 	const link = document.createElement("a")
 	link.href = file.file_url

@@ -10,10 +10,29 @@ function keep_list_action_label(label) {
 	return KEEP_LIST_ACTIONS.test(text);
 }
 
+function is_form_custom_action(el) {
+	if (el.closest(".custom-actions, .inner-group-button, .custom-btn-group")) return true;
+	// Espresso menus portal to <body>, so the open trigger is the only link back.
+	if (!el.closest(".es-menu")) return false;
+	return !!document.querySelector(
+		".custom-actions [aria-expanded='true'], .inner-group-button [aria-expanded='true'], .custom-btn-group [aria-expanded='true']",
+	);
+}
+
+function is_list_bulk_action(el) {
+	if (is_form_custom_action(el)) return false;
+	if (el.closest('[id^="page-List/"] .actions-btn-group')) return true;
+	if (!el.closest(".es-menu")) return false;
+	const route = typeof frappe !== "undefined" ? frappe.get_route?.() || [] : [];
+	if (route[0] !== "List") return false;
+	return !!document.querySelector('[id^="page-List/"] .actions-btn-group [aria-expanded="true"]');
+}
+
 function strip_list_action_menu(root) {
 	const $root = root ? $(root) : $(document);
 	$root.find(".es-menu__item, .actions-btn-group .dropdown-item, .page-actions .dropdown-item").each(
 		function () {
+			if (!is_list_bulk_action(this)) return;
 			const label = (
 				this.querySelector?.(".es-menu__label")?.textContent ||
 				this.textContent ||

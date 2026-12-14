@@ -2275,6 +2275,13 @@ def create_salary_slips_for_employees(employees, args, publish_progress=True):
 				indicator="orange",
 			)
 
+		try:
+			from hrms.payroll.paystub import file_paystubs_for_payroll_entry
+
+			file_paystubs_for_payroll_entry(args.get("payroll_entry"))
+		except Exception:
+			frappe.log_error(title="Paystub filing failed")
+
 	except Exception as e:
 		frappe.db.rollback(save_point=savepoint)
 		log_payroll_failure("creation", payroll_entry, e)
@@ -2358,6 +2365,12 @@ def submit_salary_slips_for_employees(payroll_entry, salary_slips, publish_progr
 			payroll_entry.make_accrual_jv_entry(submitted)
 			payroll_entry.email_salary_slip(submitted)
 			payroll_entry.db_set({"salary_slips_submitted": 1, "status": "Submitted", "error_message": ""})
+			try:
+				from hrms.payroll.paystub import file_paystubs_for_payroll_entry
+
+				file_paystubs_for_payroll_entry(payroll_entry.name)
+			except Exception:
+				frappe.log_error(title="Paystub filing failed")
 
 		show_payroll_submission_status(submitted, unsubmitted, payroll_entry)
 
@@ -3244,6 +3257,7 @@ def _excel_gross_pay(
 	payable_regular_hours: float | None = None,
 	payable_overtime_hours: float | None = None,
 ) -> float:
+	from hrms.hr.doctype.overtime_slip.overtime_slip import get_overtime_pay_multiplier
 	from hrms.payroll.hourly_gross import (
 		compute_hourly_gross_pay,
 		slip_uses_hourly_wages,
@@ -3274,6 +3288,7 @@ def _excel_gross_pay(
 			hourly_rate=hourly_rate,
 			holiday_pay=max(holiday_extra, 0),
 			bonus=bonus,
+			overtime_multiplier=get_overtime_pay_multiplier(employee),
 		)
 	return flt(getattr(slip, "gross_pay", 0) if slip else 0)
 
@@ -3341,54 +3356,29 @@ def _excel_statutory(entry, employee: str, gross_pay, slip=None) -> tuple[float,
 	wage_band = contribution.get("wage_band") or ""
 	insurable = flt(contribution.get("insurable_earnings"))
 
-	tax = _slip_income_tax(slip) if slip else 0.0
-	if not tax and gross > 0:
-		tax = _period_income_tax(
-			employee,
-			end_date or start_date,
-			gross,
-			frequency or "Fortnightly",
-			start_date,
-			end_date,
-		)
+	from hrms.regional.belize.utils import employee_pays_income_tax
+
+	if not employee_pays_income_tax(employee):
+		tax = 0.0
+	else:
+		tax = _slip_income_tax(slip) if slip else 0.0
+		if not tax and gross > 0:
+			tax = _period_income_tax(
+				employee,
+				end_date or start_date,
+				gross,
+				frequency or "Fortnightly",
+				start_date,
+				end_date,
+			)
 
 	return ee_ss, er_ss, wage_band, insurable, tax
 
 
 def _period_income_tax(employee, on_date, gross_pay, frequency, start_date, end_date) -> float:
-	from hrms.payroll.daily_pay import get_assignment
-	from hrms.payroll.social_security import contribution_weeks, weekly_earnings_from_gross
+	from hrms.regional.belize.utils import period_income_tax
 
-	weekly = weekly_earnings_from_gross(gross_pay, frequency)
-	if weekly <= 0:
-		return 0.0
-
-	weekly_tax = 0.0
-	assignment = get_assignment(employee, on_date)
-	slab_name = assignment.income_tax_slab if assignment else None
-	if slab_name:
-		from hrms.payroll.doctype.income_tax_slab.income_tax_slab import calculate_tax_by_tax_slab
-
-		tax_slab = frappe.get_cached_doc("Income Tax Slab", slab_name)
-		annual_tax, _other = calculate_tax_by_tax_slab(weekly * 52.0, tax_slab)
-		weekly_tax = flt(flt(annual_tax) / 52.0, 2)
-	if not weekly_tax:
-		weekly_tax = _belize_weekly_tax(weekly)
-	weeks = contribution_weeks(frequency, start_date, end_date)
-	return flt(weekly_tax * weeks, 2)
-
-
-def _belize_weekly_tax(weekly_pay: float) -> float:
-	"""PAYE for a week of earnings when the agent has no assigned tax slab."""
-	if flt(weekly_pay) <= 0:
-		return 0.0
-	from hrms.regional.belize.utils import calculate_tax_by_tax_slab
-
-	annual_tax, _other = calculate_tax_by_tax_slab(
-		flt(weekly_pay) * 52.0,
-		frappe._dict(tax_relief_limit=None),
-	)
-	return flt(flt(annual_tax) / 52.0, 2)
+	return period_income_tax(gross_pay, frequency, start_date, end_date)
 
 
 def _scaled_period_attendance(entry, fields: list[str]) -> list:

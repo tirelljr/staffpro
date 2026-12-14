@@ -1,53 +1,53 @@
 <template>
-	<BaseLayout :pageTitle="__('Salary Slips')">
+	<BaseLayout :pageTitle="__('Paystubs')">
 		<template #body>
 			<div class="flex flex-col items-center my-7 p-4">
 				<div class="flex flex-col w-full bg-white rounded py-5 px-3.5 gap-5">
-					<div v-if="lastSalarySlip && lastSalarySlip.year_to_date" class="flex flex-col w-full gap-1.5">
+					<div v-if="yearToDate" class="flex flex-col w-full gap-1.5">
 						<span class="text-gray-600 text-sm font-medium leading-5">
 							{{ __("Year To Date") }}
 						</span>
 						<span class="text-gray-800 text-xl font-bold leading-6">
-							{{
-								formatCurrency(
-									lastSalarySlip.year_to_date,
-									lastSalarySlip.currency
-								)
-							}}
+							{{ formatCurrency(yearToDate, currency) }}
 						</span>
 					</div>
-
-					<Autocomplete
-						:label="__('Payroll Period')"
-						class="w-full"
-						:placeholder="__('Select Payroll Period')"
-						v-model="selectedPeriod"
-						:options="payrollPeriods.data"
-					/>
+					<p class="text-sm text-gray-500">
+						{{ __("Download a PDF copy of each paystub. The same files are saved under My Documents.") }}
+					</p>
+					<router-link :to="{ name: 'MyDocuments' }" class="text-sm font-medium text-gray-800 underline">
+						{{ __("Open My Documents") }}
+					</router-link>
 				</div>
 
 				<div class="flex flex-col items-center mt-5 mb-7 w-full">
+					<div v-if="loading" class="text-sm text-gray-500">{{ __("Loading...") }}</div>
 					<div
-						v-if="documents.data?.length"
+						v-else-if="rows.length"
 						class="flex flex-col bg-white rounded mt-5 overflow-auto w-full"
 					>
 						<div
-							class="p-3.5 items-center justify-between border-b cursor-pointer"
-							v-for="link in documents.data"
+							class="p-3.5 flex flex-row items-center gap-2 border-b"
+							v-for="link in rows"
 							:key="link.name"
 						>
 							<router-link
-								:to="{
-									name: 'SalarySlipDetailView',
-									params: { id: link.name },
-								}"
+								class="grow min-w-0"
+								:to="{ name: 'SalarySlipDetailView', params: { id: link.name } }"
 								v-slot="{ navigate }"
 							>
 								<SalarySlipItem :doc="link" @click="navigate" />
 							</router-link>
+							<Button
+								variant="subtle"
+								class="shrink-0"
+								:loading="downloading === link.name"
+								@click="downloadPaystub(link)"
+							>
+								{{ __("PDF") }}
+							</Button>
 						</div>
 					</div>
-					<EmptyState :message="__('No salary slips found')" v-else />
+					<EmptyState :message="__('No paystubs yet')" v-else />
 				</div>
 			</div>
 		</template>
@@ -55,92 +55,59 @@
 </template>
 
 <script setup>
-import { inject, ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
-import { Autocomplete, createListResource } from "frappe-ui"
+import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue"
+import { Button, createResource, toast } from "frappe-ui"
 
 import BaseLayout from "@/components/BaseLayout.vue"
 import EmptyState from "@/components/EmptyState.vue"
 import SalarySlipItem from "@/components/SalarySlipItem.vue"
 
 import { formatCurrency } from "@/utils/formatters"
+import { downloadApiPdf } from "@/utils/commonUtils"
 
-let selectedPeriod = ref({})
-let periodsByName = ref({})
-
-const employee = inject("$employee")
-const dayjs = inject("$dayjs")
-const socket = inject("$socket")
 const __ = inject("$translate")
+const socket = inject("$socket")
+const employee = inject("$employee")
+const downloading = ref("")
 
-const payrollPeriods = createListResource({
-	doctype: "Payroll Period",
-	fields: ["name", "start_date", "end_date"],
-	filters: {
-		company: employee.data?.company,
-	},
-	orderBy: "start_date desc",
+const paystubs = createResource({
+	url: "hrms.payroll.paystub.get_my_paystubs",
 	auto: true,
-	transform(data) {
-		return data.map((period) => {
-			periodsByName.value[period.name] = period
-			return {
-				label: getPeriodLabel(period),
-				value: period.name,
-			}
-		})
-	},
-	onSuccess: (data) => {
-		selectedPeriod.value = data[0]
-	},
 })
 
-const documents = createListResource({
-	doctype: "Salary Slip",
-	fields: [
-		"name",
-		"start_date",
-		"end_date",
-		"currency",
-		"gross_pay",
-		"net_pay",
-		"year_to_date",
-	],
-	filters: {
-		employee: employee.data?.name,
-		docstatus: 1,
-	},
-	orderBy: "end_date desc",
-})
-
-const lastSalarySlip = computed(() => documents.data?.[0])
-
-function getPeriodLabel(period) {
-	return `${dayjs(period?.start_date).format("MMM YYYY")} - ${dayjs(
-		period?.end_date
-	).format("MMM YYYY")}`
-}
-
-watch(
-	() => selectedPeriod.value,
-	(value) => {
-		let period = periodsByName.value[value?.value]
-		documents.filters.start_date = [
-			"between",
-			[period?.start_date, period?.end_date],
-		]
-		documents.reload()
-	}
-)
+const rows = computed(() => paystubs.data?.rows || [])
+const yearToDate = computed(() => paystubs.data?.year_to_date)
+const currency = computed(() => paystubs.data?.currency)
+const loading = computed(() => paystubs.loading && !paystubs.data)
 
 onMounted(() => {
-	socket.on("hrms:update_salary_slips", (data) => {
-		if (data.employee === employee.data.name) {
-			documents.reload()
-		}
+	socket?.on("hrms:update_salary_slips", (data) => {
+		if (!data?.employee || data.employee === employee?.data?.name) paystubs.reload()
 	})
 })
 
 onBeforeUnmount(() => {
-	socket.off("hrms:update_salary_slips")
+	socket?.off("hrms:update_salary_slips")
 })
+
+async function downloadPaystub(slip) {
+	downloading.value = slip.name
+	try {
+		await downloadApiPdf(
+			"hrms.payroll.paystub.download_paystub",
+			{ name: slip.name },
+			slip.file_name || `${slip.name}.pdf`
+		)
+	} catch (error) {
+		toast({
+			title: __("Download failed"),
+			text: error?.message || __("Could not download the paystub."),
+			icon: "alert-circle",
+			position: "bottom-center",
+			iconClasses: "text-red-500",
+		})
+	} finally {
+		downloading.value = ""
+	}
+}
 </script>

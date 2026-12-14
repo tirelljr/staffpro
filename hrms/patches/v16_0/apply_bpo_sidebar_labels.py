@@ -129,9 +129,17 @@ def _sync_workspace(name: str, fixture_path: str):
 		_update_child_table(frappe.get_doc("Workspace", name), "sidebar_items", rows)
 
 
+def _legacy_workspace_sidebar_name(name: str) -> str:
+	"""Fixture files still use Workforce; live sites often renamed the shell to People."""
+	if name == "Workforce" and frappe.db.exists("Workspace Sidebar", "People"):
+		return "People"
+	return name
+
+
 def _sync_sidebar(name: str, fixture_path: str):
 	if not frappe.db.table_exists("Workspace Sidebar"):
 		return
+	name = _legacy_workspace_sidebar_name(name)
 	if not frappe.db.exists("Workspace Sidebar", name):
 		_import_fixture_doc("Workspace Sidebar", fixture_path, "items")
 		return
@@ -154,14 +162,27 @@ def _remove_broken_ss_and_taxes_workspace():
 		doc.flags.ignore_validate = True
 		doc.save(ignore_permissions=True)
 	except (frappe.MandatoryError, frappe.LinkValidationError, frappe.ValidationError):
-		frappe.delete_doc("Workspace", "SS and Taxes", force=1, ignore_permissions=True)
+		from hrms.patches.patch_utils import delete_public_workspace
+
+		delete_public_workspace("SS and Taxes")
 
 
 def execute():
+	if frappe.db.table_exists("Sidebar"):
+		from hrms.hr.staff_pro_sidebars import sync_staff_pro_sidebars
+
+		sync_staff_pro_sidebars()
+		frappe.db.commit()
+		return
+
 	_remove_broken_ss_and_taxes_workspace()
 
 	for workspace_name, fixture_path in WORKSPACE_FIXTURES:
 		_sync_workspace(workspace_name, fixture_path)
 
+	seen_fixture_paths = set()
 	for sidebar_name, fixture_path in SIDEBAR_FIXTURES.items():
+		if fixture_path in seen_fixture_paths:
+			continue
+		seen_fixture_paths.add(fixture_path)
 		_sync_sidebar(sidebar_name, fixture_path)

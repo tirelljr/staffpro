@@ -3,14 +3,17 @@
 
 import io
 import zipfile
+from unittest.mock import patch
 
 import frappe
 from frappe.utils import add_days, getdate
 from erpnext.setup.doctype.employee.test_employee import make_employee
 
+from hrms.payroll.paystub import build_paystub, paystub_filename, render_paystub_html
 from hrms.payroll.salary_slip_export import (
 	_render_pdf_html,
 	download_csv,
+	download_pdf,
 	download_zip,
 )
 from hrms.tests.utils import HRMSTestSuite
@@ -81,9 +84,30 @@ class TestSalarySlipExport(HRMSTestSuite):
 		with self.assertRaises(frappe.ValidationError):
 			download_csv("Salary Slip", [])
 
-	def test_pdf_html_contains_salary_slip_details(self):
+	def test_pdf_html_matches_paystub_statement(self):
 		slip = self._make_slip("export_slip_pdf@example.com", 410, 30)
 		html = _render_pdf_html([slip])
-		self.assertIn("Salary Slip", html)
-		self.assertIn(slip.name, html)
+		self.assertEqual(html, render_paystub_html(build_paystub(slip)))
+		self.assertIn("Employee Pay Stub", html)
 		self.assertIn(slip.employee_name, html)
+		self.assertIn("Staff Pro BPO", html)
+
+	def test_pdf_html_includes_each_selected_paystub(self):
+		first = self._make_slip("export_slip_pdf_a@example.com", 300, 20)
+		second = self._make_slip("export_slip_pdf_b@example.com", 500, 50)
+		html = _render_pdf_html([first, second])
+		self.assertIn(first.employee_name, html)
+		self.assertIn(second.employee_name, html)
+		self.assertEqual(html.count("Employee Pay Stub"), 2)
+		self.assertIn("page-break-before: always", html)
+
+	def test_pdf_download_uses_paystub_filename(self):
+		slip = self._make_slip("export_slip_pdf_name@example.com", 410, 30)
+		with patch("hrms.payroll.salary_slip_export.get_pdf", return_value=b"%PDF"):
+			download_pdf("Salary Slip", [slip.name])
+		self.assertEqual(
+			frappe.response["filename"],
+			paystub_filename(slip.employee_name, slip.start_date, slip.end_date),
+		)
+		self.assertEqual(frappe.response["filecontent"], b"%PDF")
+		self.assertEqual(frappe.response["type"], "pdf")

@@ -162,7 +162,7 @@ const searchItems = computed(() => {
 		{ title: __("Attendance"), group: __("Dashboards"), icon: "clock", route: "AttendanceDashboard" },
 		{ title: __("Leaves"), group: __("Dashboards"), icon: "calendar", route: "LeavesDashboard" },
 		{ title: __("Requests"), group: __("Dashboards"), icon: "inbox", route: "RequestsDashboard" },
-		{ title: __("Salary Slips"), group: __("Dashboards"), icon: "file-text", route: "SalarySlipsDashboard" },
+		{ title: __("Paystubs"), group: __("Dashboards"), icon: "file-text", route: "SalarySlipsDashboard" },
 		{ title: __("Attendance Requests"), group: __("Attendance"), icon: "check-square", route: "AttendanceRequestListView" },
 		{ title: __("Employee Checkins"), group: __("Attendance"), icon: "log-in", route: "EmployeeCheckinListView" },
 		{ title: __("Shift Requests"), group: __("Attendance"), icon: "repeat", route: "ShiftRequestListView" },

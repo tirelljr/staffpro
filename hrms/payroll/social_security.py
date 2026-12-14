@@ -139,10 +139,16 @@ def weekly_earnings_from_gross(gross_pay, payroll_frequency: str | None) -> floa
 
 
 def contribution_weeks(payroll_frequency: str | None, start_date, end_date) -> float:
-	"""How many SSB contribution weeks this slip covers."""
+	"""How many SSB contribution weeks this slip covers.
+
+	A fortnightly paycheck is two contribution weeks (26 pay periods a year),
+	even when the stored dates span only seven days.
+	"""
 	frequency = payroll_frequency or "Weekly"
 	if frequency == "Weekly":
 		return 1.0
+	if frequency == "Fortnightly":
+		return 2.0
 	if not start_date or not end_date:
 		return 1.0
 	days = date_diff(getdate(end_date), getdate(start_date)) + 1

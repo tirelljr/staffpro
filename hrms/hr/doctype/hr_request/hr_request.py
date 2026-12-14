@@ -63,16 +63,30 @@ class HRRequest(Document, PWANotificationsMixin):
 
 	def after_insert(self):
 		self.notify_hr_request_created()
+		self._store_job_letter()
 
 	def on_update(self):
 		if self.flags.in_insert:
 			return
 		self.notify_hr_request_assignee()
 		self.notify_hr_request_status()
-		if self.request_type == "Job Letter" and self.status == "Resolved" and self.has_value_changed("status"):
-			from hrms.hr.job_letter import file_approved_letter
+		self._store_job_letter()
 
-			file_approved_letter(self)
+	def _store_job_letter(self):
+		if self.request_type != "Job Letter" or self.status in {"Cancelled", "Rejected"}:
+			return
+		has_copy = self.get("letter_document") and frappe.db.exists("Agent Document", self.letter_document)
+		if has_copy and not (
+			self.has_value_changed("status")
+			or self.has_value_changed("letter_html")
+			or self.has_value_changed("letter_paragraphs")
+			or self.has_value_changed("addressed_to")
+			or self.has_value_changed("recipient_address")
+		):
+			return
+		from hrms.hr.job_letter import file_job_letter_document
+
+		file_job_letter_document(self)
 
 	def _lock_letter_fields(self, previous):
 		if self.request_type not in {"Job Letter", "Office Print"}:

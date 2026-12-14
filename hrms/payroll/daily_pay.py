@@ -192,7 +192,9 @@ def _weekly_ss(employee: str, company: str | None, week_pay: float, week_start, 
 
 
 def _weekly_tax(employee: str, company: str | None, on_date, week_pay: float) -> float:
-	if week_pay <= 0:
+	from hrms.regional.belize.utils import employee_pays_income_tax
+
+	if week_pay <= 0 or not employee_pays_income_tax(employee):
 		return 0.0
 	assignment = get_assignment(employee, on_date)
 	slab_name = assignment.income_tax_slab if assignment else None
